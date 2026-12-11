@@ -1,0 +1,10 @@
+condition,cleaner,ph_target,salt_M,mode,time_points_min,replicates,priority,hypothesis
+W,water,7,0,flow,5;15;30;60,3,1,negative control
+S,3 M NaCl,7,3,flow,5;15;30;60,3,1,H3 salt alone fails
+B1,0.01 M NaOH,12,0,flow,5;15;30;60,3,1,H1 high pH
+B2,0.1 M NaOH,13,0,flow,5;15;30;60,3,1,H1 high pH (lead)
+AS,3 M NaCl + HCl,3,3,flow,5;15;30;60,3,1,H2 low pH + salt
+A,10 mM HCl,2,0,flow,5;15;30;60,3,2,low pH alone
+B2+O,0.1 M NaOH then 50:50 IPA:water,13,0,flow,30+15,3,2,H4 polish step
+B2-static,0.1 M NaOH,13,0,static,15;60,3,2,flow vs soak
+OX,0.5% NaOCl,11,0,static,15;60,3,3,last resort; check compatibility first
