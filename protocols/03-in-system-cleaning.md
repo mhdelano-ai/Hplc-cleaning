@@ -22,19 +22,34 @@ part that carries the film: needle, loop, valve and the PEEK tubing to the detec
 3. **Baseline:** record system pressure at the method flow rate, then run the ATP test
    (protocol 04) to record the "dirty" starting point.
 
-## Volumes and timing at 0.2 mL/min
+## Volumes and timing
 
-- Loop 100 µL: emptied in ~30 s at 0.2 mL/min. Needle 10 µL.
-- To hold cleaner in the **downstream tubing** as well as the loop, after switching to
-  inject let it flow for (tubing volume ÷ 0.2 mL/min) so the plug sits in the tubing, then
-  stop flow for the hold. Tubing volume = π·(ID/2)²·length; fill in once the ID and length are known.
-- Water flush of ≥ 20 loop volumes = 2 mL ≈ **10 min at 0.2 mL/min**.
+| Part | Volume |
+|---|---|
+| Needle | 10 µL |
+| Loop | 100 µL |
+| Tubing to detector (0.010 in ID, ≈ 59 cm) | ~30 µL |
+
+**Recommended delivery: a slow push instead of stop-flow.** Fill the loop with 100 µL of
+cleaner, inject, and run the pump at **0.01 mL/min** (check this is within your pump's
+range). The 100 µL plug then moves through the loop and tubing so that **every point is in
+contact with fresh cleaner for about 10 min** (100 µL ÷ 10 µL/min). The plug fully clears
+the tubing after about 13 min (130 µL ÷ 10 µL/min). Then return to 0.2 mL/min for the water
+flush. This needs no stopped-flow timing and keeps fresh cleaner moving past the film.
+
+Stop-flow alternative, if you prefer holds: after injecting, flow at 0.2 mL/min for
+**9 s** (30 µL) so the tubing fills with cleaner and 70 µL stays in the loop, then stop flow
+for the hold. Alternate this with holds that start immediately (0 s) on the next cycle, so the
+upstream end of the loop also gets full contact.
+
+Water flush between steps: ≥ 2 mL (≈ 15 system volumes) = **10 min at 0.2 mL/min**.
 
 ## Cleaner steps (escalate only if the ATP test fails)
 
 Prepare each cleaner fresh and filter it (0.2 µm). One "cycle" means: fill the 100 µL
-loop with cleaner, switch to inject, stop flow and hold, then resume flow to push the
-plug through the tubing to waste.
+loop with cleaner (drawn through the needle, which cleans the needle too), inject, and
+deliver it by slow push (or stop-flow hold) as described above. The "hold" column below is the
+contact time per cycle: set by the slow-push flow (10 min at 0.01 mL/min) or by stopped flow.
 
 | Step | Cleaner | Delivery | Why |
 |---|---|---|---|

@@ -21,7 +21,7 @@ Answers from the user interview (2026-12-11). Items marked TBD are still open.
 |---|---|---|---|
 | Sample needle | PEEK | **10 µL** | **No** |
 | Sample loop | PEEK | **100 µL** | **No** |
-| Tubing, injector → detector | PEEK | ID/length TBD | **No** |
+| Tubing, injector → detector | PEEK | **0.010 in (0.254 mm) ID, ~30 µL (≈ 59 cm)** | **No** |
 
 Not PEEK and also touched by sample: injection valve rotor/stator (material TBD), detector
 flow cell.

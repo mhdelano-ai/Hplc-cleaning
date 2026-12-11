@@ -63,7 +63,8 @@ pytest analysis/tests
 
 - [x] System and film details collected (interview, 2026-12-11)
 - [x] Flow 0.2 mL/min, 10 µL needle, PAA/PAH ≈ 100 kDa
-- [ ] Still open: tubing ID and length (to size the hold in the tubing), part numbers
+- [x] Tubing 0.010 in ID, ~30 µL; delivery set to a 10 min slow push per cycle
+- [ ] Still open: part numbers (for ordering replacements)
 - [ ] Confirm NaOH / NaCl / IPA limits for the valve and flow cell with the Waters guide or Waters support
 - [ ] Order replacement PEEK needle, loop and tubing as a fallback (no spares on hand)
 - [ ] Baseline ATP test
