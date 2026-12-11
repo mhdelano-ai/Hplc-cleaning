@@ -33,6 +33,10 @@ chromatograms. Stop at the first step that passes.
 - Protocols 01–02 (coating and screening spare PEEK coupons) are kept for later, if spare
   tubing becomes available.
 
+A Monte Carlo simulation ranking ten cleaners, with the predicted outcome of the step
+sequence, is in [`docs/simulation.md`](docs/simulation.md) (predictions with mostly unverified
+rate estimates, not results).
+
 Background and the reasoning behind the candidate cleaners are in
 [`docs/background.md`](docs/background.md). Chemical compatibility and safety limits
 are in [`docs/compatibility-and-safety.md`](docs/compatibility-and-safety.md).
@@ -56,6 +60,7 @@ literature/    reference list and notes
 pip install -r requirements.txt
 python -m analysis.removal data/processed/SYNTHETIC_example_coupon_screen.csv   # made-up demo data
 python -m analysis.atp_recovery <your ATP results CSV>
+python -m analysis.simulate_cleaning        # Monte Carlo cleaner ranking (predictions only)
 pytest analysis/tests
 ```
 
@@ -67,5 +72,7 @@ pytest analysis/tests
 - [ ] Still open: part numbers (for ordering replacements)
 - [ ] Confirm NaOH / NaCl / IPA limits for the valve and flow cell with the Waters guide or Waters support
 - [ ] Order replacement PEEK needle, loop and tubing as a fallback (no spares on hand)
-- [ ] Baseline ATP test
+- [x] Simulated 10 cleaners + matrix sequence (`docs/simulation.md`): last PEEK-bound layer
+      and the needle are the predicted bottlenecks
+- [ ] Baseline ATP test (then rerun the simulation with `--r0`)
 - [ ] Steps 1–4 with an ATP test after each

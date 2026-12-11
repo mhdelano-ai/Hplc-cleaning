@@ -1,0 +1,7 @@
+step,cleaner_id,cleaner,cycles,p_stop_here,recovery_p50_if_reached
+0,,baseline (coated),0,0.0,0.2502
+1,C01,0.01 M NaOH (pH 12),10,0.0098,0.8276
+2,C02,0.1 M NaOH (pH 13),10,0.2632,0.9277
+3,C04,3 M NaCl pH 3 (HCl),5,0.144,0.932
+4,C05,50:50 IPA:water + 0.1% formic acid,5,0.1005,0.9352
+5,,fails all steps,0,0.4825,0.9304

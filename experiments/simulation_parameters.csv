@@ -1,0 +1,11 @@
+cleaner_id,cleaner,mechanism,bulk_t50_lo_min,bulk_t50_hi_min,bulk_plateau_lo,bulk_plateau_hi,anchor_t50_lo_min,anchor_t50_hi_min,anchor_plateau_lo,anchor_plateau_hi,flag,basis
+C01,0.01 M NaOH (pH 12),deprotonate PAH,5,60,0.0,0.05,30,600,0.0,0.6,,Tong 2005 (ref 1): uncured PAH/PAA dissolved at pH 12; rates and plateaus UNVERIFIED estimates. Anchor plateau allows neutral PAH staying on PEEK
+C02,0.1 M NaOH (pH 13),deprotonate PAH,1,15,0.0,0.02,20,400,0.0,0.5,,Tong 2005 (ref 1) + Elshof 2020 (ref 2); rates UNVERIFIED estimates
+C03,1 M NaOH (pH 14),deprotonate PAH,0.5,5,0.0,0.01,10,200,0.0,0.4,OUTSIDE LIMITS: confirm valve/flow cell tolerance with Waters,Elshof 2020 (ref 2): PAH/PAA unstable in 1 M NaOH; rates UNVERIFIED estimates
+C04,3 M NaCl pH 3 (HCl),protonate PAA + screen,5,60,0.0,0.1,20,400,0.0,0.3,Chloride at low pH: keep short and flush (steel),Ilyas 2017 (ref 3): coating stripped by pH 3 + 3 M salt; rates UNVERIFIED estimates
+C05,50:50 IPA:water + 0.1% formic acid,hydrophobic desorption,100,3000,0.3,0.9,20,300,0.0,0.4,,No direct source; Konyali 2023 (ref 5) shows films stable in methanol. Bulk barely affected; anchor desorption UNVERIFIED estimate
+C06,3 M NaCl pH 7 (negative control),salt only,500,20000,0.7,1.0,1000,50000,0.8,1.0,,Lu 2020 (ref 4): PAA-PAH stable to 4 M NaCl at neutral/basic pH; Konyali 2023 (ref 5)
+C07,0.01 M HCl (pH 2),acid only,30,1000,0.3,0.9,100,3000,0.5,1.0,,Background: PAA neutralised; films swell/reorganise rather than dissolve. UNVERIFIED estimate
+C08,0.1 M NaOH + 1 M NaCl,deprotonate + screen,0.5,10,0.0,0.02,10,300,0.0,0.4,Untested combination,No source for the combination; UNVERIFIED estimate assuming additive effects
+C09,PSS 1 mg/mL in 0.01 M NaOH,chain exchange,2,60,0.0,0.1,10,200,0.0,0.3,Leaves adsorbed PSS (not a true clean),Exchange with competing polyelectrolyte (background.md); UNVERIFIED estimate
+C10,1% NaOCl,oxidation,2,60,0.0,0.3,10,300,0.0,0.3,OUTSIDE LIMITS: oxidant; steel and amine (chloramine) hazards,Konyali 2023 (ref 5): partial decomposition in 1 M NaOCl; UNVERIFIED estimate
