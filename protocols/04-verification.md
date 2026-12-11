@@ -1,21 +1,31 @@
-# 04 — Verifying the film is gone
+# 04 — ATP test: is the film gone?
 
-Use more than one line of evidence.
+The readout is the user's own method: ATP flow injection in unbuffered water to the UV
+detector. Pre-coating chromatograms from this system are the reference.
 
-1. **Pressure:** system pressure with the union at a fixed flow returns to the clean-system
-   value (or to the value for a new needle/loop, if known).
-2. **Blank injections:** 3 consecutive blanks show no ghost peaks above baseline.
-3. **Probe carryover:** inject a high-concentration standard of a probe that interacts
-   with a charged residue, then blanks. Use one anionic probe (sticks to residual PAH,
-   e.g. an acidic drug or anionic dye) and one cationic probe (sticks to residual PAA,
-   e.g. a basic drug). Compare carryover % and peak shape with the pre-contamination or
-   spec values.
-4. **Released-polymer check (optional):** collect cleaner effluent and test for amines
-   (fluorescamine/OPA) or tracer fluorescence; the last fraction should be at blank level.
-5. **Witness coupon (optional):** plumb a coated coupon of PEEK tubing in line during the
-   instrument clean, then measure it as in protocol 02.
+## Test (run after the baseline and after every cleaning step)
 
-Acceptance criteria (agree before starting):
-- Carryover ≤ ____ % for both probes
-- No blank peaks > ____ (LOQ)
-- Pressure within ____ % of reference
+1. Detector reconnected, effluent pH neutral, baseline stable.
+2. Inject: blank (water), ATP standard ×3, blank.
+   - Use the same ATP concentration, injection volume, flow rate and wavelength as the
+     reference runs. Prepare the ATP standard fresh, because ATP hydrolyses in solution.
+3. Export peak results (area, height, USP tailing or asymmetry, width at 50 %) to
+   `data/raw/`, then build a tidy CSV in `data/processed/` with columns:
+   `step, injection, area, tailing, width_50` with reference runs as `step = reference`.
+4. Run `python -m analysis.atp_recovery <csv>`.
+
+## Pass criteria (proposed; adjust to your reference data)
+
+- Mean ATP area recovery **≥ 95 %** of reference (and within reference RSD).
+- Mean tailing within **±10 %** of reference.
+- Blank after ATP: no ATP peak above the LOQ (nothing released from the surface).
+- Pressure at method flow within ±10 % of the pre-coating value.
+
+## Interpreting results
+
+- **Recovery up, tailing still high:** residual sites remain; continue to the next step.
+- **Recovery and tailing recover, then drift worse after repeat injections:** probably
+  residue in a non-PEEK part (valve), or ATP–metal interaction; compare with the reference
+  run history.
+- **Ghost ATP in the blank after a standard:** ATP binds and releases slowly, so binding
+  sites are still present.

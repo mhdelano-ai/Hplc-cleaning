@@ -1,10 +1,7 @@
-condition,cleaner,ph_target,salt_M,mode,time_points_min,replicates,priority,hypothesis
-W,water,7,0,flow,5;15;30;60,3,1,negative control
-S,3 M NaCl,7,3,flow,5;15;30;60,3,1,H3 salt alone fails
-B1,0.01 M NaOH,12,0,flow,5;15;30;60,3,1,H1 high pH
-B2,0.1 M NaOH,13,0,flow,5;15;30;60,3,1,H1 high pH (lead)
-AS,3 M NaCl + HCl,3,3,flow,5;15;30;60,3,1,H2 low pH + salt
-A,10 mM HCl,2,0,flow,5;15;30;60,3,2,low pH alone
-B2+O,0.1 M NaOH then 50:50 IPA:water,13,0,flow,30+15,3,2,H4 polish step
-B2-static,0.1 M NaOH,13,0,static,15;60,3,2,flow vs soak
-OX,0.5% NaOCl,11,0,static,15;60,3,3,last resort; check compatibility first
+step,cleaner,ph_target,salt_M,delivery,cycles,hold_min_per_cycle,flush_after,stop_if
+0,none (baseline ATP test),,0,,,,,
+1,0.01 M NaOH,12,0,loop fill + hold (100 uL) + needle draws,10,5,water to neutral pH,ATP test passes
+2,0.1 M NaOH,13,0,loop fill + hold + needle draws,10,10,water to neutral pH,ATP test passes
+3,3 M NaCl adjusted to pH 3 with HCl,3,3,loop fill + hold,5,5,water immediately; to neutral pH,ATP test passes
+4,50:50 IPA:water + 0.1% formic acid,~2.7,0,loop fill + hold,5,10,water,ATP test passes
+5,decision: replace parts / isolate valve or flow cell,,,,,,,

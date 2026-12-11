@@ -1,32 +1,62 @@
-# 03 — In-system cleaning of needle, loop and tubing
+# 03 — Stepwise in-system clean (FL sample manager, ATP flow injection)
 
-**Draft. Fill in the cleaner and times from the coupon screen, and check every step against
-`docs/compatibility-and-safety.md` and the Waters I-Class guide before running.**
+**Check every step against `docs/compatibility-and-safety.md` and the Waters I-Class
+guide before running.** This is the plan chosen for this system: no spares, so the
+clean runs on the instrument, starting with the mildest step. An ATP test
+(protocol 04) follows each step, and you stop as soon as ATP matches the reference.
 
-## Before you start
+## Principle: keep the cleaner out of the pump
 
-- Record baseline: system pressure at a fixed flow with a union in place of the column;
-  a blank injection and a probe-standard injection (for comparison after cleaning).
-- Remove the column, fit a union. Bypass or disconnect the detector, or route to waste.
-- Prepare cleaner fresh, filter (0.2 µm). Prepare plenty of water (≥ 18 MΩ·cm).
-- Set needle wash, seal wash and purge solvents to water.
+Deliver each cleaner **from a vial, through the needle and the 100 µL loop**, as
+large-volume "injections" or by loop-fill and hold. The pump only ever pumps water, so
+its stainless-steel parts never see NaOH or chloride. The cleaner still reaches every
+part that carries the film: needle, loop, valve and the PEEK tubing to the detector.
 
-## Sequence (template)
+## Setup (once)
 
-| Step | Solvent | Flow / action | Time | Notes |
-|---|---|---|---|---|
-| 1 | Water | 0.2–0.5 mL/min | 10 min | Displace organic; avoid salt precipitation later |
-| 2 | Cleaner (e.g. 0.1 M NaOH) | Low flow, e.g. 0.1–0.2 mL/min, through needle + loop | 30 min | Watch pressure |
-| 3 | Cleaner | Static soak (stop flow, needle/loop filled) | 30–60 min | Only if the screen showed time dependence |
-| 4 | Cleaner | Repeated full-loop injections of cleaner from a vial | 10× | Reaches the needle exterior/seat and loop as the sample does |
-| 5 | Water | 0.2–0.5 mL/min | ≥ 20 min | Until effluent pH is neutral (check with pH paper) |
-| 6 | Optional polish (e.g. 50:50 IPA:water) | | 15 min | Only after water |
-| 7 | Method solvents | | Re-equilibrate | Restore wash/purge solvents |
+1. Mobile phase, needle wash, purge and seal wash: **water** (≥ 18 MΩ·cm).
+2. **Detector:** disconnect the PEEK tubing at the detector inlet and route it to a
+   waste beaker during cleaner steps. This protects the flow cell and leaves the tubing
+   in the cleaned path. (Or confirm with Waters that the flow cell tolerates the cleaner,
+   and keep it in line.) Reconnect it before each ATP test.
+3. **Baseline:** record system pressure at the method flow rate, then run the ATP test
+   (protocol 04) to record the "dirty" starting point.
 
-Deliver the cleaner either from a pump line (whole downstream path) or as large-volume
-injections from a vial (needle, needle seat, loop, valve) depending on where the film is.
+## Cleaner steps (escalate only if the ATP test fails)
+
+Prepare each cleaner fresh and filter it (0.2 µm). One "cycle" means: fill the 100 µL
+loop with cleaner, switch to inject, stop flow and hold, then resume flow to push the
+plug through the tubing to waste.
+
+| Step | Cleaner | Delivery | Why |
+|---|---|---|---|
+| 1 | **0.01 M NaOH (pH ≈ 12)** | 10 cycles, each held 5 min; then 20 µL draws ×10 from vial to wash needle interior/exterior | Mildest pH reported to dissolve uncured PAH/PAA (Tong 2005) |
+| 2 | **0.1 M NaOH (pH ≈ 13)** | As step 1, hold 10 min per cycle | Stronger deprotonation of PAH |
+| 3 | **3 M NaCl, pH 3 (HCl)** | 5 cycles, hold 5 min; **water flush immediately after** | Protonated PAH + charge screening; strips PAH/PAA (Ilyas 2017). Pulls off PAH left neutral by step 2 |
+| 4 | **50:50 IPA:water + 0.1 % formic acid** | 5 cycles, hold 10 min | Desorbs PAH held by hydrophobic contact with PEEK |
+| 5 | Stop: decide replace vs other options (see below) | | |
+
+**After every cleaner step, before the ATP test:**
+- Flush with water: ≥ 20 loop volumes through needle, loop and tubing, plus 10 needle
+  draws of water. **Check effluent pH with paper until neutral.** ATP in unbuffered water
+  is sensitive to leftover base or acid, which would distort the test.
+- Never go from step 3 (salt) to step 4 (IPA) without the water flush in between, because
+  the salt precipitates.
+- Record pressure. A pressure rise during NaOH steps can mean the film is swelling; it
+  should drop once the film releases.
+
+## If step 4 fails
+
+- Possible causes: film on a non-PEEK part (valve stator, flow cell), or a crosslinked
+  film after all. Check the valve and flow cell separately by replacing or bypassing them
+  one at a time.
+- Replacement of needle, loop and tubing is the reliable end point. Order parts now as
+  a fallback, given there are no spares.
+- Workaround, not a clean: deliberately adsorbing a final PAA layer makes the surface
+  anionic and repels ATP. It leaves a coating behind and may drift, so use it only
+  as a stop-gap.
 
 ## Log
 
-Record every run in `experiments/logs/` (copy `experiments/logs/TEMPLATE.md`):
-pressures before/during/after, volumes, times, any leaks, effluent pH.
+Copy `experiments/logs/TEMPLATE.md` for each step; record cleaner lot/pH, cycles, hold
+times, pressures, effluent pH and the ATP test result.

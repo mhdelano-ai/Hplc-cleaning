@@ -6,28 +6,32 @@ films** from the PEEK wetted parts of a Waters ACQUITY UPLC I-Class system:
 
 | Component | Material | Notes |
 |---|---|---|
-| Sample needle | PEEK | Confirm part number and whether the needle is PEEK-lined steel or solid PEEK |
-| Sample loop | PEEK | Record volume and part number |
-| Connecting tubing | PEEK | Record ID/OD/length of each segment that was exposed |
+| Sample needle | PEEK | FL (fixed-loop) sample manager |
+| Sample loop | PEEK | 100 µL |
+| Tubing to UV detector | PEEK | Flow injection, no column |
 
-Fill in the real configuration in [`docs/system-configuration.md`](docs/system-configuration.md)
-before running anything on the instrument.
+The film is a deliberate 10-bilayer PAH/PAA coating built at pH 6.8 in 20 mM MES, kept wet
+and never heated (uncured). The symptom is poor ATP peak shape and recovery. Full details are in
+[`docs/system-configuration.md`](docs/system-configuration.md).
 
 ## Question
 
 Which cleaning solution (or sequence) removes the multilayer **completely**, without
 damaging PEEK or the rest of the I-Class flow path, and how do we prove it is gone?
 
-## Approach (three stages)
+## Approach (chosen: stepwise in-system clean)
 
-1. **Bench screen on PEEK coupons** (`protocols/01`, `protocols/02`): coat short
-   lengths of the same PEEK tubing with the same film, soak/flow them in candidate
-   cleaners, and measure what is left. Cheap, fast, no risk to the instrument.
-2. **In-system cleaning** (`protocols/03`): run the best one or two candidates
-   through the needle, loop and tubing, column removed, with the flow path bypassing
-   the detector or through a union.
-3. **Verification** (`protocols/04`): show the residue is gone (blank injections,
-   carryover of a probe analyte, and/or fluorescent-tracer recovery).
+There are no spare parts, so cleaning runs on the instrument, mildest step first
+(0.01 M NaOH → 0.1 M NaOH → pH 3 / 3 M NaCl → acidified IPA:water). Cleaners go in from
+vials through the needle and loop, so the stainless-steel pump only sees water. After
+every step an **ATP flow-injection test** is compared with the pre-coating reference
+chromatograms. Stop at the first step that passes.
+
+- Procedure: [`protocols/03-in-system-cleaning.md`](protocols/03-in-system-cleaning.md)
+- ATP test and pass criteria: [`protocols/04-verification.md`](protocols/04-verification.md)
+- Step list: [`experiments/matrix.csv`](experiments/matrix.csv)
+- Protocols 01–02 (coating and screening spare PEEK coupons) are kept for later, if spare
+  tubing becomes available.
 
 Background and the reasoning behind the candidate cleaners are in
 [`docs/background.md`](docs/background.md). Chemical compatibility and safety limits
@@ -51,13 +55,15 @@ literature/    reference list and notes
 ```bash
 pip install -r requirements.txt
 python -m analysis.removal data/processed/SYNTHETIC_example_coupon_screen.csv   # made-up demo data
+python -m analysis.atp_recovery <your ATP results CSV>
 pytest analysis/tests
 ```
 
 ## Status
 
-- [ ] Fill in `docs/system-configuration.md` (part numbers, film recipe, how the film got there)
-- [ ] Confirm cleaner limits with the Waters I-Class operator's guide / Waters support
-- [ ] Coat coupons and run screen (`experiments/matrix.csv`)
-- [ ] Pick a cleaner, run in-system clean
-- [ ] Verify and write up
+- [x] System and film details collected (interview, 2026-12-11)
+- [ ] Still open: flow rate, needle and tubing part numbers and dimensions, polymer Mw
+- [ ] Confirm NaOH / NaCl / IPA limits for the valve and flow cell with the Waters guide or Waters support
+- [ ] Order replacement PEEK needle, loop and tubing as a fallback (no spares on hand)
+- [ ] Baseline ATP test
+- [ ] Steps 1–4 with an ATP test after each
