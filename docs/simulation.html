@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PAH/PAA cleaner simulation</title>
+<meta name="claude:search" content="Interactive Monte Carlo simulation ranking ten cleaning solutions for stripping an uncured polyelectrolyte multilayer from PEEK HPLC needle, loop and tubing. Adjust the starting ATP recovery and model assumptions and watch pass-probability curves, a cleaner ranking, residual film per part and a stepwise cleaning sequence update. Looks like a lab instrument readout in PEEK tan and black with an orange-red pass line.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141210,#eeeae3);--mut:light-dark(#5f5a52,#a8a197);--peek:light-dark(#dcc7a1,#3a3123);--peek2:light-dark(#efe4cf,#221d15);--acc:#e0482a;--line:light-dark(#d8d2c6,#3b3730);--faint:light-dark(#c9c1b3,#4a453d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;font-weight:600;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(30px,4.4vw,50px);max-width:22ch}
+h2{font-size:clamp(24px,2.8vw,34px);max-width:30ch}
+p{max-width:68ch;margin:.4em 0 .9em}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.top{background:var(--peek)}
+.note{font-size:14px;color:var(--mut)}
+.top .note{color:inherit;opacity:.8}
+.hero{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start;margin-top:18px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.chart{background:var(--bg);border-radius:6px;padding:12px 12px 4px}
+svg{display:block;width:100%}
+.ctl{display:grid;gap:14px}
+.ctl label{display:grid;gap:4px;font-weight:500;font-size:15px}
+.ctl output{font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
+select,button{font:inherit;font-size:16px;min-height:44px;padding:6px 12px;border:1px solid var(--ink);border-radius:4px;background:var(--bg);color:var(--ink)}
+button{cursor:pointer;font-weight:500}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.big{font:600 clamp(36px,5vw,56px)/1 "IBM Plex Sans Condensed",sans-serif}
+.figs{display:flex;flex-wrap:wrap;gap:12px 32px;margin:6px 0 4px}
+.figs div{display:grid}
+.rows{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;padding:6px 4px;border-radius:4px;cursor:pointer;background:none;border:0;text-align:left;color:inherit;font:inherit;min-height:44px}
+.row:hover{background:var(--peek2)}
+.row[aria-pressed=true]{background:var(--peek2);box-shadow:inset 3px 0 0 var(--acc)}
+.row small{display:block;color:var(--mut);font-size:13px}
+.track{height:18px;background:var(--peek2);border-radius:2px;position:relative}
+.fill{height:100%;background:var(--ink);border-radius:2px}
+.track .mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--acc)}
+.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) 4em}.row .track{grid-column:1/-1;grid-row:2}}
+.flag{color:var(--acc);font-size:13px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px)}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.steps{display:grid;gap:8px}
+.step{display:grid;grid-template-columns:2.2em minmax(0,1fr) 4.5em;gap:10px;align-items:center}
+.step b{font:600 22px "IBM Plex Sans Condensed",sans-serif}
+.alt{background:var(--peek2)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.busy{opacity:.55;transition:opacity .15s}
+@media(prefers-reduced-motion:reduce){.busy{transition:none}}
+</style>
+</head>
+<body>
+<section class="band top">
+<div class="in">
+<p class="note">Simulated predictions from a Monte Carlo model, not measurements · Waters ACQUITY UPLC I-Class, PEEK needle, loop and tubing, 10-bilayer uncured PAH/PAA</p>
+<h1 id="headline">Strong base gets most of the film off, but the PEEK-bound last layer decides whether ATP passes</h1>
+<div class="hero">
+<div class="chart">
+<svg id="pp" height="340" role="img" aria-label="Probability of passing the ATP test versus slow-push cycles, one line per cleaner"></svg>
+<p class="note" style="margin:4px 4px 8px">Chance of passing the ATP test (recovery ≥ 95 %) after each 10-min slow-push cycle. Click a cleaner below to highlight it.</p>
+</div>
+<div class="ctl">
+<div class="figs">
+<div><span class="big" id="f1">–</span><span class="note" id="f1l">best cleaner, P(pass) at 20 cycles</span></div>
+<div><span class="big" id="f2">–</span><span class="note">matrix sequence fails every step</span></div>
+</div>
+<label for="r0">ATP recovery with the film in place, now <output id="r0o"></output>
+<input type="range" id="r0" min="5" max="80" step="5" value="25"></label>
+<label for="fl">Floor on the PEEK-bound layer (0 = removable in principle, 1 = as in parameter file) <output id="flo"></output>
+<input type="range" id="fl" min="0" max="1" step="0.25" value="1"></label>
+<label for="nc">Needle contact per cycle, min (0 = sampled 0.5–3) <output id="nco"></output>
+<input type="range" id="nc" min="0" max="10" step="0.5" value="0"></label>
+<label for="mc">Cycles <output id="mco"></output>
+<input type="range" id="mc" min="5" max="40" step="5" value="20"></label>
+<button id="reset" type="button">Reset to defaults</button>
+<p class="note" style="margin:0">Starting recovery is drawn ±5 points around the slider value. Needle contact is drawn from 0.5–3 min at 0 and fixed otherwise.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>Ranking: high-pH cleaners lead, salt and acid alone do almost nothing</h2>
+<p class="note">Bar = P(pass) after the chosen number of cycles; red tick = P(pass) at 10 cycles. Same simulated systems for every cleaner.</p>
+<div class="rows" id="rank"></div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="in two">
+<div>
+<h2 id="parth">The needle is the slowest part to clean</h2>
+<p>ATP-binding sites left in each part after the chosen cycles of <strong id="selname"></strong> (median). The needle only sees cleaner while it draws, so it lags the loop and tubing, which get 10 min of fresh cleaner per cycle.</p>
+<div class="rows" id="parts"></div>
+<svg id="rc" height="220" role="img" aria-label="ATP recovery versus cycles for the selected cleaner, median and 5–95 % band" style="margin-top:18px"></svg>
+<p class="note">ATP recovery for the selected cleaner: median line, 5–95 % band, red line at the 95 % pass criterion.</p>
+</div>
+<div>
+<h2>Your matrix sequence: where it would stop</h2>
+<p>The steps from <code>experiments/matrix.csv</code>, each delivered by slow push, ATP test after every step, stopping at the first pass. The film state carries over between steps.</p>
+<div class="steps" id="seq"></div>
+<p class="note" id="seqnote"></p>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>What drives each cleaner's result</h2>
+<p>Rank correlation of each uncertain input with ATP recovery at 10 cycles; the three strongest per cleaner. A negative value for a half-life means slower removal hurts, as expected. These are the numbers worth measuring.</p>
+<div class="scroll"><table id="drv"><thead><tr><th>Cleaner</th><th>Strongest</th><th>Second</th><th>Third</th></tr></thead><tbody></tbody></table></div>
+
+<h2 style="margin-top:36px">Model and assumptions</h2>
+<p>Each part carries a bulk film (outer bilayers) and an anchor layer bound to PEEK. A cleaner removes each first-order toward a floor it cannot get below (dX/dt = −k(X − floor)). The anchor is only reached through the bulk: its rate is scaled by max(1 − bulk left, φ). ATP sites = (1 − f)·bulk + f·anchor per part, weighted by wetted area. Recovery = 1 − (1 − R₀)·sites. Half-lives are sampled log-uniform and floors uniform from the ranges below. <strong>Most ranges are unverified estimates</strong> built on yes/no endpoints from the literature; refit them once you have measured ATP recoveries.</p>
+<div class="scroll"><table id="par"><thead><tr><th>Cleaner</th><th>Bulk t½, min</th><th>Bulk floor</th><th>Anchor t½, min</th><th>Anchor floor</th><th>Basis</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Shared inputs: anchor share of ATP sites f 0.05–0.30; anchor reach through the bulk φ 0–0.30; loop ID 0.25–0.76 mm and needle ID 0.15–0.5 mm (unknown, set wetted area); tubing 0.254 mm ID × 59 cm. Tailing is not modelled. This page runs 1500 draws in your browser; the repo's Python version (<code>python -m analysis.simulate_cleaning</code>) runs 4000 with a different random stream, so numbers differ slightly.</p>
+</div>
+</section>
+
+<script>
+{
+const P=[
+["C01","0.01 M NaOH (pH 12)",5,60,0,.05,30,600,0,.6,"","Tong 2005: uncured PAH/PAA dissolved at pH 12"],
+["C02","0.1 M NaOH (pH 13)",1,15,0,.02,20,400,0,.5,"","Tong 2005; Elshof 2020"],
+["C03","1 M NaOH (pH 14)",.5,5,0,.01,10,200,0,.4,"Outside limits: confirm valve and flow cell with Waters","Elshof 2020: unstable in 1 M NaOH"],
+["C04","3 M NaCl, pH 3",5,60,0,.1,20,400,0,.3,"Chloride at low pH: keep short, flush","Ilyas 2017: stripped by pH 3 + 3 M salt"],
+["C05","50:50 IPA:water + 0.1 % formic",100,3000,.3,.9,20,300,0,.4,"","No direct source; Konyalı 2023 stable in methanol"],
+["C06","3 M NaCl, pH 7 (control)",500,2e4,.7,1,1e3,5e4,.8,1,"","Lü 2020: stable to 4 M NaCl"],
+["C07","0.01 M HCl (pH 2)",30,1e3,.3,.9,100,3e3,.5,1,"","Swelling, not dissolution (background)"],
+["C08","0.1 M NaOH + 1 M NaCl",.5,10,0,.02,10,300,0,.4,"Untested combination","No source; additive assumption"],
+["C09","PSS 1 mg/mL in 0.01 M NaOH",2,60,0,.1,10,200,0,.3,"Leaves adsorbed PSS","Polyelectrolyte exchange (background)"],
+["C10","1 % NaOCl",2,60,0,.3,10,300,0,.3,"Outside limits: oxidant, chloramine hazard","Konyalı 2023: partial decomposition"]
+].map(r=>({id:r[0],name:r[1],bt:[r[2],r[3]],bp:[r[4],r[5]],at:[r[6],r[7]],ap:[r[8],r[9]],flag:r[10],basis:r[11]}));
+const SEQ=[["C01",10],["C02",10],["C04",5],["C05",5]];
+const N=1500,SUB=10,PUSH=10,PASS=.95,PARTS=["needle","loop","tubing"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct=x=>Math.round(x*100)+" %";
+let sel="C03",res=null;
+
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+const U=(r,lo,hi)=>lo+(hi-lo)*r();
+const LU=(r,lo,hi)=>Math.exp(U(r,Math.log(lo),Math.log(hi)));
+const q=(a,p)=>{const s=Float64Array.from(a).sort();return s[Math.min(s.length-1,Math.floor(p*(s.length-1)+.5))]};
+const med=a=>q(a,.5);
+
+function globals(r,o){
+  const g=[];
+  for(let i=0;i<N;i++){
+    const lid=U(r,.025,.076),nid=U(r,.015,.05);
+    const a=[4*.01/nid,4*.1/lid,4*.03/.0254],t=a[0]+a[1]+a[2];
+    g.push({r0:Math.min(.99,Math.max(0,o.r0+U(r,-.05,.05))),f:U(r,.05,.3),phi:U(r,0,.3),
+      nc:o.nc===null?U(r,.5,3):o.nc,w:a.map(x=>x/t),lid,nid});
+  }
+  return g;
+}
+function draws(r,c,o){
+  const d=[];
+  for(let i=0;i<N;i++){const bt=LU(r,...c.bt),at=LU(r,...c.at);
+    d.push({bt,at,bk:Math.LN2/bt,ak:Math.LN2/at,bp:U(r,...c.bp),ap:U(r,...c.ap)*o.fl})}
+  return d;
+}
+const fresh=()=>Array.from({length:N},()=>PARTS.map(()=>({B:1,A:1})));
+const relax=(x,p,kd)=>x>p?p+(x-p)*Math.exp(-kd):x;
+function cycle(st,d,g){
+  for(let i=0;i<N;i++){const gi=g[i],di=d[i];
+    for(let j=0;j<3;j++){const s=st[i][j],dt=(j===0?gi.nc:PUSH)/SUB;
+      for(let k=0;k<SUB;k++){const acc=Math.max(1-s.B,gi.phi);
+        s.A=relax(s.A,di.ap,di.ak*acc*dt);s.B=relax(s.B,di.bp,di.bk*dt)}}}
+}
+const siteP=(s,gi)=>(1-gi.f)*s.B+gi.f*s.A;
+const rec=(st,g)=>st.map((p,i)=>{const gi=g[i];let t=0;for(let j=0;j<3;j++)t+=gi.w[j]*siteP(p[j],gi);return 1-(1-gi.r0)*t});
+function spear(x,y){
+  const rk=a=>{const o=a.map((v,i)=>[v,i]).sort((m,n)=>m[0]-n[0]),r=new Array(a.length);o.forEach((v,i)=>r[v[1]]=i);return r};
+  const a=rk(x),b=rk(y),n=a.length,m=(n-1)/2;let sab=0,sa=0,sb=0;
+  for(let i=0;i<n;i++){sab+=(a[i]-m)*(b[i]-m);sa+=(a[i]-m)**2;sb+=(b[i]-m)**2}
+  return sa&&sb?sab/Math.sqrt(sa*sb):0;
+}
+function run(o){
+  const r=rng(1),g=globals(r,o),D={};P.forEach(c=>D[c.id]=draws(r,c,o));
+  const out={};
+  for(const c of P){
+    const st=fresh(),curve=[],band=[];let r10=null,parts=null;
+    for(let cy=0;cy<=o.mc;cy++){
+      if(cy)cycle(st,D[c.id],g);
+      const R=rec(st,g);
+      curve.push(R.filter(v=>v>=PASS).length/N);band.push([q(R,.05),med(R),q(R,.95)]);
+      if(cy===Math.min(10,o.mc))r10=R;
+    }
+    parts=PARTS.map((_,j)=>med(st.map((p,i)=>siteP(p[j],g[i]))));
+    const ins={"starting recovery":g.map(x=>x.r0),"anchor share of sites":g.map(x=>x.f),"anchor reach through bulk":g.map(x=>x.phi),
+      "loop ID":g.map(x=>x.lid),"needle ID":g.map(x=>x.nid),"bulk half-life":D[c.id].map(x=>x.bt),"bulk floor":D[c.id].map(x=>x.bp),
+      "anchor half-life":D[c.id].map(x=>x.at),"anchor floor":D[c.id].map(x=>x.ap)};
+    if(o.nc===null)ins["needle contact"]=g.map(x=>x.nc);
+    const drv=Object.entries(ins).map(([k,v])=>[k,spear(v,r10)]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,3);
+    out[c.id]={curve,band,parts,drv};
+  }
+  const st=fresh();let stopped=new Array(N).fill(false);const seq=[];
+  for(const [id,n] of SEQ){for(let k=0;k<n;k++)cycle(st,D[id],g);
+    const R=rec(st,g);let s=0;R.forEach((v,i)=>{if(!stopped[i]&&v>=PASS){s++;stopped[i]=true}});seq.push([id,n,s/N])}
+  seq.push(["fail",0,stopped.filter(x=>!x).length/N]);
+  return {out,seq,mc:o.mc};
+}
+
+function drawPP(){
+  const svg=$("pp"),W=svg.clientWidth||600,H=340,L=40,R=W<520?96:150,T=12,B=34,iw=W-L-R,ih=H-T-B,mc=res.mc;
+  const x=c=>L+c/mc*iw,y=p=>T+(1-p)*ih;
+  let s="";
+  for(const p of [0,.25,.5,.75,1])s+=`<line x1="${L}" x2="${L+iw}" y1="${y(p)}" y2="${y(p)}" stroke="var(--line)"/><text x="${L-6}" y="${y(p)+4}" text-anchor="end" font-size="13" fill="var(--mut)">${p*100}</text>`;
+  for(let c=0;c<=mc;c+=5)s+=`<text x="${x(c)}" y="${H-12}" text-anchor="middle" font-size="13" fill="var(--mut)">${c}</text>`;
+  s+=`<text x="${L+iw/2}" y="${H}" text-anchor="middle" font-size="13" fill="var(--mut)">slow-push cycles (10 min contact each)</text>`;
+  s+=`<line x1="${L}" x2="${L+iw}" y1="${y(.9)}" y2="${y(.9)}" stroke="var(--acc)" stroke-dasharray="4 4"/><text x="${L+4}" y="${y(.9)-5}" font-size="13" fill="var(--acc)">90 % confidence</text>`;
+  const order=[...P].sort((a,b)=>res.out[b.id].curve[mc]-res.out[a.id].curve[mc]);
+  const lab=new Set([sel,...order.slice(0,3).map(c=>c.id)]);
+  const lines=order.slice().reverse();
+  for(const c of lines){const cv=res.out[c.id].curve,on=c.id===sel;
+    s+=`<polyline fill="none" stroke="${on?"var(--acc)":lab.has(c.id)?"var(--ink)":"var(--faint)"}" stroke-width="${on?3:lab.has(c.id)?1.8:1.2}" points="${cv.map((p,i)=>x(i)+","+y(p)).join(" ")}"/>`}
+  const tags=order.filter(c=>lab.has(c.id)).map(c=>({c,y:y(res.out[c.id].curve[mc])}));
+  tags.sort((a,b)=>a.y-b.y);for(let i=1;i<tags.length;i++)if(tags[i].y<tags[i-1].y+16)tags[i].y=tags[i-1].y+16;
+  for(const t of tags){const nm=W<520?t.c.name.split(" (")[0].replace(" + 1 M NaCl","+NaCl"):t.c.name;
+    s+=`<text x="${L+iw+6}" y="${Math.min(t.y+4,T+ih+4)}" font-size="13" fill="${t.c.id===sel?"var(--acc)":"var(--ink)"}">${esc(nm.length>22?nm.slice(0,21)+"…":nm)}</text>`}
+  svg.innerHTML=s;
+}
+function drawRC(){
+  const svg=$("rc"),W=svg.clientWidth||500,H=220,L=40,Rr=12,T=10,B=28,iw=W-L-Rr,ih=H-T-B,bd=res.out[sel].band,mc=res.mc;
+  const x=c=>L+c/mc*iw,y=p=>T+(1-p)*ih;
+  let s="";
+  for(const p of [0,.5,1])s+=`<line x1="${L}" x2="${L+iw}" y1="${y(p)}" y2="${y(p)}" stroke="var(--line)"/><text x="${L-6}" y="${y(p)+4}" text-anchor="end" font-size="13" fill="var(--mut)">${p*100}</text>`;
+  s+=`<polygon fill="var(--peek)" points="${bd.map((b,i)=>x(i)+","+y(b[2])).join(" ")} ${bd.map((b,i)=>x(i)+","+y(b[0])).reverse().join(" ")}"/>`;
+  s+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2.2" points="${bd.map((b,i)=>x(i)+","+y(b[1])).join(" ")}"/>`;
+  s+=`<line x1="${L}" x2="${L+iw}" y1="${y(PASS)}" y2="${y(PASS)}" stroke="var(--acc)"/>`;
+  for(let c=0;c<=mc;c+=5)s+=`<text x="${x(c)}" y="${H-8}" text-anchor="middle" font-size="13" fill="var(--mut)">${c}</text>`;
+  svg.innerHTML=s;
+}
+function render(){
+  const mc=res.mc,o=res.out,order=[...P].sort((a,b)=>o[b.id].curve[mc]-o[a.id].curve[mc]||o[b.id].band[mc][1]-o[a.id].band[mc][1]);
+  const best=order[0];$("f1").textContent=pct(o[best.id].curve[mc]);$("f1l").textContent=`${best.name}, P(pass) at ${mc} cycles`;
+  $("f2").textContent=pct(res.seq[res.seq.length-1][2]);
+  const i10=Math.min(10,mc);
+  $("rank").innerHTML=order.map(c=>`<button class="row" type="button" data-id="${c.id}" aria-pressed="${c.id===sel}"><span>${esc(c.name)}${c.flag?`<small class="flag">${esc(c.flag)}</small>`:""}</span><span class="track"><span class="fill" style="display:block;width:${o[c.id].curve[mc]*100}%"></span><span class="mark" style="left:calc(${o[c.id].curve[i10]*100}% - 1px)"></span></span><span class="num">${pct(o[c.id].curve[mc])}</span></button>`).join("");
+  const c=P.find(p=>p.id===sel);$("selname").textContent=`${c.name}, ${mc} cycles`;
+  $("parts").innerHTML=PARTS.map((p,j)=>`<div class="row" style="cursor:default"><span>${p}</span><span class="track"><span class="fill" style="display:block;width:${o[sel].parts[j]*100}%"></span></span><span class="num">${pct(o[sel].parts[j])}</span></div>`).join("");
+  const nm=id=>P.find(p=>p.id===id).name;
+  $("seq").innerHTML=res.seq.map(([id,n,p],i)=>`<div class="step"><b>${id==="fail"?"✕":i+1}</b><span>${id==="fail"?"Fails every step: replace parts or check valve and flow cell":esc(nm(id))+` <span class="note">× ${n} cycles</span>`}<span class="track" style="display:block;margin-top:4px"><span class="fill" style="display:block;width:${p*100}%;${id==="fail"?"background:var(--acc)":""}"></span></span></span><span class="num">${pct(p)}</span></div>`).join("");
+  $("seqnote").textContent="Share of simulated systems that would stop at each step (they sum to 100 %).";
+  $("drv").tBodies[0].innerHTML=order.map(c=>`<tr><td>${esc(c.name)}</td>${o[c.id].drv.map(([k,v])=>`<td>${esc(k)} <span class="note">${v>0?"+":""}${v.toFixed(2)}</span></td>`).join("")}</tr>`).join("");
+  drawPP();drawRC();
+}
+$("par").tBodies[0].innerHTML=P.map(c=>`<tr><td>${esc(c.name)}</td><td class="n">${c.bt.join("–")}</td><td class="n">${c.bp.join("–")}</td><td class="n">${c.at.join("–")}</td><td class="n">${c.ap.join("–")}</td><td>${esc(c.basis)}</td></tr>`).join("");
+
+const DEF={r0:25,fl:1,nc:0,mc:20};
+function opts(){const nc=+$("nc").value;return{r0:+$("r0").value/100,fl:+$("fl").value,nc:nc===0?null:nc,mc:+$("mc").value}}
+function labels(){const o=opts();$("r0o").textContent=`${Math.round((o.r0-.05)*100)}–${Math.round((o.r0+.05)*100)} %`;$("flo").textContent=o.fl.toFixed(2);$("nco").textContent=o.nc===null?"0.5–3, sampled":o.nc;$("mco").textContent=o.mc}
+let tm=null;
+function go(){labels();document.body.classList.add("busy");clearTimeout(tm);tm=setTimeout(()=>{res=run(opts());render();document.body.classList.remove("busy")},30)}
+for(const id of ["r0","fl","nc","mc"])$(id).addEventListener("input",go);
+$("reset").addEventListener("click",()=>{for(const k in DEF)$(k).value=DEF[k];go()});
+$("rank").addEventListener("click",e=>{const b=e.target.closest(".row");if(b){sel=b.dataset.id;render()}});
+const ro=new ResizeObserver(()=>{if(res){drawPP();drawRC()}});ro.observe($("pp"));
+go();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+rank,cleaner_id,cleaner,mechanism,cycles_to_p90,p_pass_10,p_pass_20,recovery_p50_10,median_first_pass_cycle,flag
+1,C03,1 M NaOH (pH 14),deprotonate PAH,,0.4292,0.6055,0.9435,13.0,OUTSIDE LIMITS: confirm valve/flow cell tolerance with Waters
+2,C08,0.1 M NaOH + 1 M NaCl,deprotonate + screen,,0.322,0.4988,0.9319,,Untested combination
+3,C02,0.1 M NaOH (pH 13),deprotonate PAH,,0.159,0.3325,0.9087,,
+4,C09,PSS 1 mg/mL in 0.01 M NaOH,chain exchange,,0.0572,0.1445,0.8731,,Leaves adsorbed PSS (not a true clean)
+5,C10,1% NaOCl,oxidation,,0.0192,0.0485,0.7969,,OUTSIDE LIMITS: oxidant; steel and amine (chloramine) hazards
+6,C04,3 M NaCl pH 3 (HCl),protonate PAA + screen,,0.015,0.081,0.8286,,Chloride at low pH: keep short and flush (steel)
+7,C01,0.01 M NaOH (pH 12),deprotonate PAH,,0.0098,0.0565,0.8276,,
+8,C07,0.01 M HCl (pH 2),acid only,,0.0,0.0,0.3204,,
+9,C05,50:50 IPA:water + 0.1% formic acid,hydrophobic desorption,,0.0,0.0,0.2988,,
+10,C06,3 M NaCl pH 7 (negative control),salt only,,0.0,0.0,0.2534,,

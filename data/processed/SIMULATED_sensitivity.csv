@@ -1,0 +1,101 @@
+cleaner_id,cleaner,input,spearman_vs_recovery_10
+C01,0.01 M NaOH (pH 12),r0,0.077
+C01,0.01 M NaOH (pH 12),f_anchor,-0.4816
+C01,0.01 M NaOH (pH 12),phi,0.001
+C01,0.01 M NaOH (pH 12),needle_contact_min,0.093
+C01,0.01 M NaOH (pH 12),loop_id_cm,-0.0578
+C01,0.01 M NaOH (pH 12),needle_id_cm,0.0867
+C01,0.01 M NaOH (pH 12),bulk_t50,-0.7389
+C01,0.01 M NaOH (pH 12),bulk_plateau,-0.0956
+C01,0.01 M NaOH (pH 12),anchor_t50,-0.2105
+C01,0.01 M NaOH (pH 12),anchor_plateau,-0.0875
+C02,0.1 M NaOH (pH 13),r0,0.0853
+C02,0.1 M NaOH (pH 13),f_anchor,-0.7211
+C02,0.1 M NaOH (pH 13),phi,-0.0068
+C02,0.1 M NaOH (pH 13),needle_contact_min,0.1213
+C02,0.1 M NaOH (pH 13),loop_id_cm,-0.0457
+C02,0.1 M NaOH (pH 13),needle_id_cm,0.0666
+C02,0.1 M NaOH (pH 13),bulk_t50,-0.2352
+C02,0.1 M NaOH (pH 13),bulk_plateau,-0.0704
+C02,0.1 M NaOH (pH 13),anchor_t50,-0.4925
+C02,0.1 M NaOH (pH 13),anchor_plateau,-0.2162
+C03,1 M NaOH (pH 14),r0,0.0292
+C03,1 M NaOH (pH 14),f_anchor,-0.646
+C03,1 M NaOH (pH 14),phi,-0.0284
+C03,1 M NaOH (pH 14),needle_contact_min,0.0682
+C03,1 M NaOH (pH 14),loop_id_cm,-0.0263
+C03,1 M NaOH (pH 14),needle_id_cm,0.0658
+C03,1 M NaOH (pH 14),bulk_t50,-0.072
+C03,1 M NaOH (pH 14),bulk_plateau,-0.0582
+C03,1 M NaOH (pH 14),anchor_t50,-0.6186
+C03,1 M NaOH (pH 14),anchor_plateau,-0.2982
+C04,3 M NaCl pH 3 (HCl),r0,0.0753
+C04,3 M NaCl pH 3 (HCl),f_anchor,-0.3472
+C04,3 M NaCl pH 3 (HCl),phi,-0.0108
+C04,3 M NaCl pH 3 (HCl),needle_contact_min,0.112
+C04,3 M NaCl pH 3 (HCl),loop_id_cm,-0.0514
+C04,3 M NaCl pH 3 (HCl),needle_id_cm,0.075
+C04,3 M NaCl pH 3 (HCl),bulk_t50,-0.7374
+C04,3 M NaCl pH 3 (HCl),bulk_plateau,-0.2449
+C04,3 M NaCl pH 3 (HCl),anchor_t50,-0.3439
+C04,3 M NaCl pH 3 (HCl),anchor_plateau,-0.059
+C05,50:50 IPA:water + 0.1% formic acid,r0,0.6047
+C05,50:50 IPA:water + 0.1% formic acid,f_anchor,0.064
+C05,50:50 IPA:water + 0.1% formic acid,phi,0.1634
+C05,50:50 IPA:water + 0.1% formic acid,needle_contact_min,0.0201
+C05,50:50 IPA:water + 0.1% formic acid,loop_id_cm,-0.0212
+C05,50:50 IPA:water + 0.1% formic acid,needle_id_cm,0.0166
+C05,50:50 IPA:water + 0.1% formic acid,bulk_t50,-0.5824
+C05,50:50 IPA:water + 0.1% formic acid,bulk_plateau,-0.307
+C05,50:50 IPA:water + 0.1% formic acid,anchor_t50,-0.2365
+C05,50:50 IPA:water + 0.1% formic acid,anchor_plateau,-0.0181
+C06,3 M NaCl pH 7 (negative control),r0,0.9918
+C06,3 M NaCl pH 7 (negative control),f_anchor,0.0065
+C06,3 M NaCl pH 7 (negative control),phi,0.0256
+C06,3 M NaCl pH 7 (negative control),needle_contact_min,0.0154
+C06,3 M NaCl pH 7 (negative control),loop_id_cm,-0.0072
+C06,3 M NaCl pH 7 (negative control),needle_id_cm,-0.0011
+C06,3 M NaCl pH 7 (negative control),bulk_t50,-0.0849
+C06,3 M NaCl pH 7 (negative control),bulk_plateau,-0.0409
+C06,3 M NaCl pH 7 (negative control),anchor_t50,0.0047
+C06,3 M NaCl pH 7 (negative control),anchor_plateau,0.0172
+C07,0.01 M HCl (pH 2),r0,0.3892
+C07,0.01 M HCl (pH 2),f_anchor,-0.0612
+C07,0.01 M HCl (pH 2),phi,-0.0008
+C07,0.01 M HCl (pH 2),needle_contact_min,0.0339
+C07,0.01 M HCl (pH 2),loop_id_cm,-0.0216
+C07,0.01 M HCl (pH 2),needle_id_cm,0.0234
+C07,0.01 M HCl (pH 2),bulk_t50,-0.7584
+C07,0.01 M HCl (pH 2),bulk_plateau,-0.4546
+C07,0.01 M HCl (pH 2),anchor_t50,-0.02
+C07,0.01 M HCl (pH 2),anchor_plateau,0.013
+C08,0.1 M NaOH + 1 M NaCl,r0,0.0516
+C08,0.1 M NaOH + 1 M NaCl,f_anchor,-0.6197
+C08,0.1 M NaOH + 1 M NaCl,phi,-0.0242
+C08,0.1 M NaOH + 1 M NaCl,needle_contact_min,0.1068
+C08,0.1 M NaOH + 1 M NaCl,loop_id_cm,-0.0148
+C08,0.1 M NaOH + 1 M NaCl,needle_id_cm,0.0787
+C08,0.1 M NaOH + 1 M NaCl,bulk_t50,-0.1333
+C08,0.1 M NaOH + 1 M NaCl,bulk_plateau,-0.1007
+C08,0.1 M NaOH + 1 M NaCl,anchor_t50,-0.6362
+C08,0.1 M NaOH + 1 M NaCl,anchor_plateau,-0.2192
+C09,PSS 1 mg/mL in 0.01 M NaOH,r0,0.0507
+C09,PSS 1 mg/mL in 0.01 M NaOH,f_anchor,-0.2867
+C09,PSS 1 mg/mL in 0.01 M NaOH,phi,-0.0067
+C09,PSS 1 mg/mL in 0.01 M NaOH,needle_contact_min,0.0899
+C09,PSS 1 mg/mL in 0.01 M NaOH,loop_id_cm,-0.0441
+C09,PSS 1 mg/mL in 0.01 M NaOH,needle_id_cm,0.066
+C09,PSS 1 mg/mL in 0.01 M NaOH,bulk_t50,-0.7127
+C09,PSS 1 mg/mL in 0.01 M NaOH,bulk_plateau,-0.2642
+C09,PSS 1 mg/mL in 0.01 M NaOH,anchor_t50,-0.3474
+C09,PSS 1 mg/mL in 0.01 M NaOH,anchor_plateau,-0.0989
+C10,1% NaOCl,r0,0.0795
+C10,1% NaOCl,f_anchor,-0.2081
+C10,1% NaOCl,phi,0.0171
+C10,1% NaOCl,needle_contact_min,0.0643
+C10,1% NaOCl,loop_id_cm,-0.0605
+C10,1% NaOCl,needle_id_cm,0.0553
+C10,1% NaOCl,bulk_t50,-0.5627
+C10,1% NaOCl,bulk_plateau,-0.6172
+C10,1% NaOCl,anchor_t50,-0.321
+C10,1% NaOCl,anchor_plateau,-0.056
