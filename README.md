@@ -62,7 +62,8 @@ pytest analysis/tests
 ## Status
 
 - [x] System and film details collected (interview, 2026-12-11)
-- [ ] Still open: flow rate, needle and tubing part numbers and dimensions, polymer Mw
+- [x] Flow 0.2 mL/min, 10 µL needle, PAA/PAH ≈ 100 kDa
+- [ ] Still open: tubing ID and length (to size the hold in the tubing), part numbers
 - [ ] Confirm NaOH / NaCl / IPA limits for the valve and flow cell with the Waters guide or Waters support
 - [ ] Order replacement PEEK needle, loop and tubing as a fallback (no spares on hand)
 - [ ] Baseline ATP test

@@ -22,6 +22,14 @@ part that carries the film: needle, loop, valve and the PEEK tubing to the detec
 3. **Baseline:** record system pressure at the method flow rate, then run the ATP test
    (protocol 04) to record the "dirty" starting point.
 
+## Volumes and timing at 0.2 mL/min
+
+- Loop 100 µL: emptied in ~30 s at 0.2 mL/min. Needle 10 µL.
+- To hold cleaner in the **downstream tubing** as well as the loop, after switching to
+  inject let it flow for (tubing volume ÷ 0.2 mL/min) so the plug sits in the tubing, then
+  stop flow for the hold. Tubing volume = π·(ID/2)²·length; fill in once the ID and length are known.
+- Water flush of ≥ 20 loop volumes = 2 mL ≈ **10 min at 0.2 mL/min**.
+
 ## Cleaner steps (escalate only if the ATP test fails)
 
 Prepare each cleaner fresh and filter it (0.2 µm). One "cycle" means: fill the 100 µL
