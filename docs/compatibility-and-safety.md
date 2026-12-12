@@ -13,6 +13,25 @@ The notes below are general guidance, not Waters' specification.
   caution with these in PEEK.
 - Do not over-tighten PEEK fittings after cleaning; swollen or stressed tubing can leak.
 
+- Hot strong base is fine for PEEK itself: Victrex rates 10–50 % NaOH as resistant up to
+  200 °C. Protocol 05 uses 1 M (4 %) NaOH at 60 °C, **off the instrument**.
+- Dilute NaOCl (0.5 %, room temperature) is within PEEK ratings (A or B in vendor charts;
+  UNVERIFIED at these exact conditions). Keep NaOCl away from stainless parts (pitting).
+
+## The instrument: pH 2–12
+
+- The ACQUITY UPLC I-Class system is specified for **pH 2–12** (Waters spec sheet; confirm for
+  your unit). **0.1 M NaOH (pH 13) and 1 M NaOH must not go through the valve or flow cell.**
+  This is why protocol 05 cleans the PEEK parts on the bench.
+- 10 % NH₄OH is calculated at pH ≈ 12.0, at the top of the range: use it as Waters does (WKB16167),
+  with static holds of ≤ 1 h.
+- 0.1 M citric acid is pH ≈ 2.1. If your spec reads strictly above 2, adjust it to pH 2.5 with NaOH.
+  Citric acid is a stainless passivation agent: no chloride pitting.
+- Flow cell: Teflon AF light guide; ≤ 1000 psi when cleaning (WKB48267). Phosphoric acid only as
+  Waters describes.
+- For the parts that stay in place, use Waters' own polymer clean (WKB16167: NH₄OH, NH₄OH/IPA,
+  formic-acid organic mix), which stays inside pH 2–12.
+
 ## The rest of the flow path
 
 - The I-Class (non-Bio) wetted path includes stainless steel. **Chloride at high
@@ -34,5 +53,8 @@ The notes below are general guidance, not Waters' specification.
 
 - NaOH ≥ 0.1 M and NaOCl: corrosive/irritant; goggles, gloves, lab coat.
 - Never mix NaOCl with acids (chlorine gas) or with ammonium/amine solutions (chloramines).
+  In protocol 05, NaOCl is used only on the bench, after base and before acid, with water rinses
+  on both sides. Never use it the same day as the in-system NH₄OH clean on a shared part.
+- Hot (60 °C) 1 M NaOH: work in a fume hood or behind a shield; syringe pressure can spray.
 - Collect cleaning waste separately; check local disposal rules for polymer-containing
   alkaline waste.

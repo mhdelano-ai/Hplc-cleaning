@@ -1,5 +1,11 @@
 # 03 — Stepwise in-system clean (FL sample manager, ATP flow injection)
 
+> **Superseded as the recommended route (2026-12-12) by
+> [`05-bench-strip.md`](05-bench-strip.md).** Step 2 (0.1 M NaOH, pH 13) is outside the I-Class
+> system's pH 2–12 range, and the simulation predicts that about half of systems would fail this
+> sequence. Step 1 (0.01 M NaOH, pH 12) is still in range and can serve as a quick first try. See
+> [`../docs/confidence-assessment.md`](../docs/confidence-assessment.md).
+
 **Check every step against `docs/compatibility-and-safety.md` and the Waters I-Class
 guide before running.** This is the plan chosen for this system: no spares, so the
 clean runs on the instrument, starting with the mildest step. An ATP test
