@@ -77,7 +77,7 @@ Read by eye from the screenshot (approximate, not integrated):
 | Apex time | ~0.185 min (same as A and B) |
 | Apex height | ~0.0186 AU (higher than A) |
 | Shape | sharp first peak, dip to ~0.014 AU at ~0.24 min, then a second broad hump (~0.014 AU, ~0.26–0.32 min), decays to ~0 by ~0.7 min |
-| Baseline | drifting down before injection; goes negative after the peak, ~−0.002 AU at 2.0 min |
+| Baseline | drifting down before injection; goes negative after the peak, ~−0.002 AU at 2.0 min. Operator: TUV had just been started, so this is lamp/detector warm-up drift |
 | Area (eye estimate) | ~0.004 AU·min, roughly twice A and B |
 
 Interpretation (unverified):
@@ -88,8 +88,8 @@ Interpretation (unverified):
 - Larger area than A and B: possibly ATP held from earlier injections is being displaced by the new
   plug, or the plug is releasing film material (ATP can ionically crosslink PAH and form
   complexes). Can't tell without the pre-coating reference and integrated areas.
-- Continuous downward baseline drift: system not at equilibrium after overnight flushing
-  (something still leaching and decreasing, or detector drift). A blank will show which.
+- Downward baseline drift: TUV warm-up (detector just started, per operator), not leaching. Let the
+  TUV warm up and the baseline settle before the next ATP test, so the tail can be integrated.
 - With no salt in mobile phase or diluent, any charged sites act at full strength. Whether the ATP
   standard is the disodium salt and what its plug pH is (likely acidic, ~3–4, unverified) matters:
   an acidic plug would protonate PAH as it passes.
