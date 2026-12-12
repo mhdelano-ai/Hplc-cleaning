@@ -10,7 +10,8 @@ Found via Consensus search; read the full papers before relying on specific numb
 2. Elshof, M. G. et al. (2020). On the long-term pH stability of polyelectrolyte multilayer
    nanofiltration membranes. *Journal of Membrane Science.*
    https://consensus.app/papers/details/w:9ef409da-bb0e-4856-a602-a4362df0da4f/
-   — PAH/PAA not stable at 1 M NaOH or 1 M HNO₃ (do not use HNO₃ on PEEK).
+   — PAH/PAA not stable at 1 M NaOH or 1 M HNO₃ (do not use concentrated HNO₃ on PEEK; protocol 03
+   uses 0.1 M only).
 3. Ilyas, S. et al. (2017). Preparation of multifunctional hollow fiber nanofiltration
    membranes by dynamic assembly of weak polyelectrolyte multilayers. *Colloids and Surfaces A.*
    https://consensus.app/papers/details/w:7b58493b-578c-45a1-b212-fb4e72323165/
@@ -109,6 +110,27 @@ Found via Consensus search; read the full papers before relying on specific numb
     coating materials. *J. Macromol. Sci. C.*
     https://consensus.app/papers/details/w:760d70c9-e49c-4a86-b6b9-a96adf930905/
     — Fluoropolymer inertness makes adhesion difficult.
+27. Murthy, V. S. et al. (2006). Nanoparticle-assembled capsule synthesis: formation of colloidal
+    polyamine–salt intermediates. *J. Phys. Chem. B.*
+    https://consensus.app/papers/details/w:96e30e54-8b58-493f-ba21-19657f532947/
+    — PAH is ionically crosslinked into aggregates by anions of charge ≥ 2 above a critical charge
+    ratio, in a pH window set by the pKa values of PAH and the anion.
+28. Kini, G. C. et al. (2010). Microfluidic formation of ionically cross-linked polyamine gels.
+    *Langmuir.* https://consensus.app/papers/details/w:a21cb5e7-0454-41d6-ae84-baedea644599/
+    — PAH + citrate forms gels at room temperature when PAH pH < pKa (8.38) and citrate is di- or
+    trisodium. Reason protocol 03 has no citric acid while PAH may remain.
+29. Herrera, S. E. et al. (2019). Polyamine colloids cross-linked with phosphate ions. *ChemPhysChem.*
+    https://consensus.app/papers/details/w:ae97a27a-dcc7-4e54-a21a-0ad276eea525/
+    — PAH/phosphate aggregates are electrostatic and disassemble with pH or ionic strength.
+30. Lee, J. et al. (2020). Persulfate-based advanced oxidation: critical assessment of opportunities
+    and roadblocks. *Environ. Sci. Technol.*
+    https://consensus.app/papers/details/w:efd5a683-2d61-41de-b502-090fa2344083/
+    — Activation routes for persulfate (heat, base, transition metals) and radical chemistry.
+31. Kim, J. et al. (2020). Reactivity of peracetic acid with organic compounds: a critical review.
+    *ACS ES&T Water.* https://consensus.app/papers/details/w:dc77bdff-2f5e-4b69-ba9c-e6ec03e5958e/
+    ; Du, P. et al. (2018), *Water Research X*
+    https://consensus.app/papers/details/w:f3695098-30b9-47c7-beeb-df83bb43f41b/
+    — Peracetic acid is selective and sluggish with amines; why it was not chosen.
 
 ## Vendor documents
 
@@ -135,6 +157,12 @@ Found via Consensus search; read the full papers before relying on specific numb
   https://www.victrex.com/-/media/downloads/technical-guides/victrex_chemical_resistance_en_us.pdf
 
 ## To find
+
+- Fe²⁺ + persulfate rate constant (≈ 20–30 M⁻¹ s⁻¹, from memory) and sulfate-radical lifetime
+  in 0.1 M persulfate (≈ 20 µs): UNVERIFIED, used in protocol 03. Ferrozine method: Stookey (1970).
+- 316 stainless steel with 0.1 M persulfate / 10 mM FeSO₄ / 0.1 M ascorbic or nitric acid at room
+  temperature: no source yet. A compatibility chart rates ammonium persulfate "B" on 316L.
+- Source for the pH 1–13 injection-plug limit used in protocol 03.
 
 - Waters I-Class: confirm pH 2–12 on the spec sheet (PDF unavailable 2026-12-12); stator and
   rotor-seal materials (not found in round 4); whether the FL rotor seal is sold separately;

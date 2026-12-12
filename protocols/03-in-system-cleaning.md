@@ -1,34 +1,57 @@
-# 03 — Stepwise in-system clean (FL sample manager, ATP flow injection)
+# 03 — In-system clean for a PAH-only residue (FL sample manager, ATP flow injection)
 
-> **Superseded as the recommended route (2026-12-12) by
-> [`05-bench-strip.md`](05-bench-strip.md).** Step 2 (0.1 M NaOH, pH 13) is outside the I-Class
-> system's pH 2–12 range, and the simulation predicts that about half of systems would fail this
-> sequence. Step 1 (0.01 M NaOH, pH 12) is still in range and can serve as a quick first try. See
-> [`../docs/confidence-assessment.md`](../docs/confidence-assessment.md).
+> **Revised 2026-12-12.** The working assumption is that **only PAH is left** in the flow path
+> (user, 2026-12-12; confirm with the TBO assay in protocol 06 if you can). The sequence is:
+> pH 13 alone first, then, if needed, Fe²⁺-activated persulfate cycles that cut PAH chains, then
+> nitric acid to remove the iron, then pH 13 to wash out the fragments. The earlier sequence (NaOH →
+> 3 M NaCl/HCl → IPA) is in git history. It was dropped because its salt step adds chloride, which
+> pits steel and must never meet persulfate.
+>
+> Rate figures and mechanisms below are estimates from first principles and are **UNVERIFIED**
+> unless a reference is given. Bench stripping (protocol 05) is still the more certain route for the
+> PEEK parts.
 
-**Check every step against `docs/compatibility-and-safety.md` and the Waters I-Class
-guide before running.** This is the plan chosen for this system: no spares, so the
-clean runs on the instrument, starting with the mildest step. An ATP test
-(protocol 04) follows each step, and you stop as soon as ATP matches the reference.
+## pH limits for this protocol
 
-## Principle: keep the cleaner out of the pump
+- **Injection plugs: pH 1–13** (user's limit, 2026-12-12, for plugs delivered through the sample
+  manager only; **source still to be recorded** in `docs/compatibility-and-safety.md`, which still
+  says pH 2–12).
+- **The pump only ever pumps water.** Mobile phase, needle wash, purge and seal wash are water
+  throughout.
+- Every pH 1 and pH 13 step is a **moving plug (slow push)**, not a static stop-flow hold, so the
+  valve and flow cell see each plug only briefly. Don't use stop-flow holds for pH 1 or 13
+  unless static exposure has been confirmed as safe.
 
-Deliver each cleaner **from a vial, through the needle and the 100 µL loop**, as
-large-volume "injections" or by loop-fill and hold. The pump only ever pumps water, so
-its stainless-steel parts never see NaOH or chloride. The cleaner still reaches every
-part that carries the film: needle, loop, valve and the PEEK tubing to the detector.
+## Hard rules
+
+1. **No chloride anywhere** (no HCl, NaCl, FeCl₂, bleach). Persulfate oxidizes chloride to
+   chlorine, which pits stainless steel and brings back the problem this sequence avoids.
+2. **No anion with a charge of 2 or more after the oxidation cycles while PAH may remain:** no citric acid,
+   phosphate, EDTA or sulfate buffers. They ionically crosslink PAH into gels or aggregates below its
+   pKa (≈ 8.4) (Murthy 2006; Kini 2010). The sequence must **end at pH 13** to undo any
+   crosslinks formed by sulfate and persulfate during the cycles.
+3. **Persulfate and Fe²⁺ never meet in a vial, the needle or the syringe.** Use separate vials, and
+   run a needle wash with water between them. Persulfate never meets ascorbic acid or ammonia.
+4. **Iron must be gone before the final NaOH step**, otherwise it precipitates as Fe(OH)₃ in the
+   flow path. Check with the ferrozine test (step 3).
+5. **Nitric acid: 0.1 M only.** Concentrated nitric acid attacks PEEK. At 0.1 M, PEEK is within vendor
+   ratings (UNVERIFIED at these exact conditions). Dilute nitric acid is the standard passivation acid
+   for stainless steel.
+6. Never go straight from NaOH to an organic solvent (see compatibility doc).
+7. Before the first persulfate cycle, **ask Waters** whether the injection valve rotor seal and
+   stator tolerate 0.1 M persulfate and 10 mM Fe²⁺ (materials still unknown,
+   `docs/system-configuration.md`).
 
 ## Setup (once)
 
 1. Mobile phase, needle wash, purge and seal wash: **water** (≥ 18 MΩ·cm).
-2. **Detector:** disconnect the PEEK tubing at the detector inlet and route it to a
-   waste beaker during cleaner steps. This protects the flow cell and leaves the tubing
-   in the cleaned path. (Or confirm with Waters that the flow cell tolerates the cleaner,
-   and keep it in line.) Reconnect it before each ATP test.
-3. **Baseline:** record system pressure at the method flow rate, then run the ATP test
-   (protocol 04) to record the "dirty" starting point.
+2. **Detector:** disconnect the PEEK tubing at the detector inlet and route it to a waste beaker
+   during cleaner steps (recommended especially for the iron and persulfate steps, so no iron
+   reaches the flow cell). Reconnect it before each ATP test.
+3. **Baseline:** let the TUV warm up and the baseline settle. Record system pressure at 0.2 mL/min.
+   Run a water blank and the ATP test (protocol 04).
 
-## Volumes and timing
+## Volumes and delivery
 
 | Part | Volume |
 |---|---|
@@ -36,56 +59,74 @@ part that carries the film: needle, loop, valve and the PEEK tubing to the detec
 | Loop | 100 µL |
 | Tubing to detector (0.010 in ID, ≈ 59 cm) | ~30 µL |
 
-**Recommended delivery: a slow push instead of stop-flow.** Fill the loop with 100 µL of
-cleaner, inject, and run the pump at **0.01 mL/min** (check this is within your pump's
-range). The 100 µL plug then moves through the loop and tubing so that **every point is in
-contact with fresh cleaner for about 10 min** (100 µL ÷ 10 µL/min). The plug fully clears
-the tubing after about 13 min (130 µL ÷ 10 µL/min). Then return to 0.2 mL/min for the water
-flush. This needs no stopped-flow timing and keeps fresh cleaner moving past the film.
+**One plug** = fill the loop through the needle, inject, then slow push:
 
-Stop-flow alternative, if you prefer holds: after injecting, flow at 0.2 mL/min for
-**9 s** (30 µL) so the tubing fills with cleaner and 70 µL stays in the loop, then stop flow
-for the hold. Alternate this with holds that start immediately (0 s) on the next cycle, so the
-upstream end of the loop also gets full contact.
+- **Draw:** full loop, 100 µL (up to 200 µL overfill if your FL method allows), at a slow draw
+  rate. 10 µL/min was used on 2026-12-12 without problems. Draw rate only matters for
+  avoiding bubbles.
+- **Push:** pump water at **0.01 mL/min for 13 min**. Each point in the loop and tubing then
+  sees fresh solution for about 10 min, and the plug has fully cleared the tubing after about 13 min
+  (130 µL ÷ 10 µL/min).
+- **Water flush** after a step: 0.2 mL/min for the time given in the table (10 min ≈ 2 mL ≈ 15
+  system volumes).
 
-Water flush between steps: ≥ 2 mL (≈ 15 system volumes) = **10 min at 0.2 mL/min**.
+## Solutions (fresh, 0.2 µm filtered, measure pH with a meter)
 
-## Cleaner steps (escalate only if the ATP test fails)
-
-Prepare each cleaner fresh and filter it (0.2 µm). One "cycle" means: fill the 100 µL
-loop with cleaner (drawn through the needle, which cleans the needle too), inject, and
-deliver it by slow push (or stop-flow hold) as described above. The "hold" column below is the
-contact time per cycle: set by the slow-push flow (10 min at 0.01 mL/min) or by stopped flow.
-
-| Step | Cleaner | Delivery | Why |
+| Code | Solution | Make-up | pH |
 |---|---|---|---|
-| 1 | **0.01 M NaOH (pH ≈ 12)** | 10 cycles, each held 5 min; then 20 µL draws ×10 from vial to wash needle interior/exterior | Mildest pH reported to dissolve uncured PAH/PAA (Tong 2005) |
-| 2 | **0.1 M NaOH (pH ≈ 13)** | As step 1, hold 10 min per cycle | Stronger deprotonation of PAH |
-| 3 | **3 M NaCl, pH 3 (HCl)** | 5 cycles, hold 5 min; **water flush immediately after** | Protonated PAH + charge screening; strips PAH/PAA (Ilyas 2017). Pulls off PAH left neutral by step 2 |
-| 4 | **50:50 IPA:water + 0.1 % formic acid** | 5 cycles, hold 10 min | Desorbs PAH held by hydrophobic contact with PEEK |
-| 5 | Stop: decide replace vs other options (see below) | | |
+| **NaOH** | 0.1 M NaOH | 4.0 g/L, chloride-free | ≈ 13 |
+| **PS** | 0.1 M sodium persulfate (Na₂S₂O₈), reagent grade, low chloride | 23.8 g/L. Make up fresh each day. Use the sodium salt, **not** ammonium persulfate | ≈ 5 as made. **Do not add base** |
+| **Fe** | 10 mM ferrous sulfate (FeSO₄·7H₂O). **Sulfate, not chloride** | 2.78 g/L. Make up fresh and use within 1 h | 4.0–4.5 (adjust with dilute H₂SO₄ if needed) |
+| **HNO₃** | 0.1 M nitric acid | ≈ 6.4 mL of 70 % HNO₃ per litre (add acid to water) | ≈ 1 |
 
-**After every cleaner step, before the ATP test:**
-- Flush with water: ≥ 20 loop volumes through needle, loop and tubing, plus 10 needle
-  draws of water. **Check effluent pH with paper until neutral.** ATP in unbuffered water
-  is sensitive to leftover base or acid, which would distort the test.
-- Never go from step 3 (salt) to step 4 (IPA) without the water flush in between, because
-  the salt precipitates.
-- Record pressure. A pressure rise during NaOH steps can mean the film is swelling; it
-  should drop once the film releases.
+## Sequence (ATP test after steps 1 and 4; stop as soon as ATP matches the reference)
 
-## If step 4 fails
+| Step | Solution | Delivery | Why |
+|---|---|---|---|
+| **1** | **NaOH** | 6 plugs, then water 10 min, then until the effluent is neutral on pH paper → **ATP test** | Removes PAH's charge (essentially neutral at pH 13; UNVERIFIED) and dissolves any ionic crosslinks, including PAH–citrate gel from the 10 % citric acid step on 2026-12-12 (see the run log, condition B). Cheapest test. If ATP passes, stop here |
+| **2** | **Oxidation cycle**, run **5 times** (≈ 3–4 h): | | Cuts PAH chains with sulfate radicals generated inside the PAH layer |
+| 2a | PS | 1 plug | Persulfate (a dianion) loads onto the charged PAH amines by ion exchange (PAH is fully charged at pH ≈ 5) |
+| 2b | Water | **2 min only** at 0.2 mL/min | Removes free persulfate but leaves the bound persulfate in place. Don't rinse longer |
+| 2c | Water needle wash | — | Keeps persulfate and Fe²⁺ apart in the needle |
+| 2d | Fe | 1 plug | Fe²⁺ reacts with bound persulfate within about a second (k ≈ 20–30 M⁻¹ s⁻¹, UNVERIFIED), so radicals form inside the layer next to the PAH. Radicals made in bulk solution would almost never reach the wall (lifetime ≈ 20 µs, range ≈ 0.1 µm, bore radius 127 µm) |
+| 2e | Water | 5 min at 0.2 mL/min | Clears the Fe plug before the next cycle |
+| **3** | **HNO₃** | 2 plugs, then water 10 min | Dissolves Fe(III). Nitrate carries a single charge, so it doesn't crosslink PAH, and at pH 1 sulfate is mostly HSO₄⁻ (also singly charged). Passivates steel |
+| 3a | **Ferrozine check** (below) on the last water effluent | — | **Must match a blank before step 4.** Iron left in the path would also bind ATP and give a false fail |
+| **4** | **NaOH** | 6 plugs, then water to neutral pH → **ATP test** | Neutralizes PAH fragments and releases them. Undoes any sulfate or persulfate crosslinks. The sequence must end here |
+| **5** | Decision | — | **Better but not passing:** repeat steps 2–4 once. **No change from step 1:** the residue is not responding to oxidation. Move the PEEK parts to the bench strip (protocol 05), or replace them |
 
-- Possible causes: film on a non-PEEK part (valve stator, flow cell), or a crosslinked
-  film after all. Check the valve and flow cell separately by replacing or bypassing them
-  one at a time.
-- Replacement of needle, loop and tubing is the reliable end point. Order parts now as
-  a fallback, given there are no spares.
-- Workaround, not a clean: deliberately adsorbing a final PAA layer makes the surface
-  anionic and repels ATP. It leaves a coating behind and may drift, so use it only
-  as a stop-gap.
+Why the oxidation cycles work this way (UNVERIFIED):
+- Persulfate at room temperature on its own has a half-life of about a year, so it barely makes
+  radicals. Iron is the room-temperature activator.
+- Radicals attack the polymer backbone whether or not the amine is charged, so the cycles run at
+  pH 4–5. That is where PAH binds persulfate and where Fe²⁺ stays in solution.
+- A 100 kDa PAH chain has about 1,000 units. Around 10 cuts per chain bring it under 10 kDa, so
+  attacking a few percent of units should be enough for step 4 to wash the fragments out.
+- More persulfate contact time doesn't help. More cycles do.
+
+### Ferrozine iron check (bench, by eye or at 562 nm) (recipe UNVERIFIED; check Stookey 1970)
+
+Mix 100 µL effluent + 20 µL 10 % ascorbic acid (reduces Fe³⁺) + 20 µL 10 mM ferrozine + 100 µL
+1 M ammonium acetate. Wait 10 min. Magenta means iron is present. Run alongside a water blank and
+a 10 µM FeSO₄ standard. **Do this in a tube on the bench, never in the instrument** (ascorbic acid and
+ammonia must not meet persulfate). The HNO₃ effluent itself should test positive on the first
+cycle; this confirms there was iron to remove.
+
+## After every step, before the ATP test
+
+- Flush with water until the effluent is neutral on pH paper, plus 10 needle draws of water. ATP
+  in unbuffered water is sensitive to leftover base or acid.
+- Record pressure. A rise during NaOH plugs can mean the film is swelling. A rise during the iron
+  steps can mean iron is precipitating: stop, then run HNO₃ (step 3) before anything else.
+- Run a water blank before the ATP injection (see protocol 04 and the 2026-12-12 run log).
 
 ## Log
 
-Copy `experiments/logs/TEMPLATE.md` for each step; record cleaner lot/pH, cycles, hold
-times, pressures, effluent pH and the ATP test result.
+Copy `experiments/logs/TEMPLATE.md` for each step. Record:
+- solution lots, measured pH and make-up time (Fe solution age)
+- number of plugs and cycles, draw and push rates
+- pressures, effluent pH
+- ferrozine result
+- the ATP result
+
+Integrate ATP peaks out to 3–5 min against the pre-coating reference.
