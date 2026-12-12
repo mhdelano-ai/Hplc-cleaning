@@ -23,8 +23,12 @@ Answers from the user interview (2026-12-11). Items marked TBD are still open.
 | Sample loop | PEEK | **100 µL** | **No** |
 | Tubing, injector → detector | PEEK | **0.010 in (0.254 mm) ID, ~30 µL (≈ 59 cm)** | **No** |
 
-Not PEEK and also touched by sample: injection valve rotor/stator (material TBD), detector
-flow cell.
+Also touched by sample:
+
+- Injection valve **rotor seal: carbon-filled PEEK** (user, 2026-12-12). It is PEEK, so it was
+  probably coated along with the rest of the path.
+- Injection valve **stator: DLC-coated**, with **stainless steel ports** (user, 2026-12-12).
+- Detector flow cell.
 
 ## The film
 

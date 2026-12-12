@@ -89,5 +89,5 @@ pytest analysis/tests
 - [x] Literature rounds 1–3 (2026-12-12): bench strip protocol 05, dye verification 06,
       confidence assessment
 - [ ] Order a new 0.010 in ID PEEK tubing piece (negative control for protocol 06) and a rotor seal
-- [ ] Ask Waters: stator material, flow cell limits, confirm pH 2–12
+- [ ] Ask Waters: flow cell limits, confirm pH 2–12 (rotor seal = carbon-filled PEEK; stator = DLC with SS ports, per user 2026-12-12)
 - [ ] Protocol 06 on the coated parts (positive control), then protocol 05, 06, ATP test

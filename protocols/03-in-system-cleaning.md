@@ -39,8 +39,8 @@
    for stainless steel.
 6. Never go straight from NaOH to an organic solvent (see compatibility doc).
 7. Before the first persulfate cycle, **ask Waters** whether the injection valve rotor seal and
-   stator tolerate 0.1 M persulfate and 10 mM Fe²⁺ (materials still unknown,
-   `docs/system-configuration.md`).
+   stator tolerate 0.1 M persulfate and 10 mM Fe²⁺ (rotor seal carbon-filled PEEK; stator DLC-coated
+   with stainless ports; `docs/system-configuration.md`).
 
 ## Setup (once)
 
