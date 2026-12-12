@@ -25,14 +25,16 @@ damaging PEEK or the rest of the I-Class flow path, and how do we prove it is go
    ([`protocols/05-bench-strip.md`](protocols/05-bench-strip.md)): hot 1 M NaOH → SDS in NaOH →
    0.5 % NaOCl → pH 3 / 3 M NaCl → acidified IPA:water. These are four independent ways to remove
    the last PAH layer, and none is allowed in-system (the I-Class is rated pH 2–12).
-2. **Valve, flow cell, syringe and wash lines** get Waters' own polymer clean (WKB16167, within
-   pH 2–12) and a new rotor seal.
+2. **Valve, flow cell, syringe and wash lines** get Waters' own polymer clean (WKB16167) with
+   static NH₄OH holds and a citric acid ligand-exchange step for PAA bound to steel, all within
+   pH 2–12. The valve cartridge and the flow cell are user-replaceable if they fail verification.
 3. **Proof:** Orange II (PAH) and TBO (PAA) dye assays on the parts, against a new-tubing control
    ([`protocols/06-dye-assay-verification.md`](protocols/06-dye-assay-verification.md)). Then the
    ATP test against the pre-coating reference ([`protocols/04-verification.md`](protocols/04-verification.md)).
 
-Estimated chance that this removes all polymer: **≈ 95 % for the PEEK parts, ≈ 91 % for the whole
-flow path**. These are judgment estimates with the failure modes listed in
+Estimated chance that cleaning alone removes all polymer from the whole flow path: **≈ 93 %**.
+The protocol as written (clean, verify, repeat once, replace any part that still fails) ends with a
+verified polymer-free flow path **≈ 98 %** of the time. These are judgment estimates with the failure modes listed in
 [`docs/confidence-assessment.md`](docs/confidence-assessment.md), not results.
 
 The earlier stepwise in-system plan ([`protocols/03-in-system-cleaning.md`](protocols/03-in-system-cleaning.md),

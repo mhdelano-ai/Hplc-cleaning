@@ -2,7 +2,7 @@
 
 **These are judgment estimates from literature and mechanism, not measurements.** No cleaning has
 been run yet. The numbers exist so they can be challenged and replaced by data. Prepared
-2026-12-12 over three rounds of literature search (sources in `../literature/references.md`).
+2026-12-12 over four rounds of literature search (sources in `../literature/references.md`).
 
 ## What "all the polymer" means here
 
@@ -22,24 +22,38 @@ recovery and tailing must also match the pre-coating reference (protocol 04).
 | 2 | Hypochlorite attacks PAH specifically: N-chlorination, chain scission, detachment. PAH films fail at ≈ 24,000 ppm·h (de Grooth 2015; Xu 2025) | Add an oxidative step that destroys PAH even if physical desorption fails |
 | 2 | PEMs adhere poorly to **non-ionic** PES and wash off under backwash alone (de Grooth 2015) | The PEEK-bound anchor layer, which the simulation flagged as the bottleneck, is probably weakly held |
 | 3 | Untreated PEEK is low-energy and adhesion-poor; bonding needs sulfonation or plasma (Münstedt 2022; Soares 2022) | Supports the round 2 inference |
+| 4 | PAA binds stainless oxide through carboxylate–metal coordination, more strongly than on silica (Neßlinger 2022). Citrate is the strongest common ligand-exchange desorber from Fe oxides (Gypser 2019; Yan 2015); carboxylates leave metal oxides at basic pH (Deblock 2022) | In-system clean adds static NH₄OH holds and a citric acid ligand-exchange step (protocol 05, I1–I8). All within pH 2–12 |
+| 4 | 10 % NH₄OH has a calculated pH of ≈ 12.0, the pH at which uncured PAH/PAA dissolves (Tong 2005) | Waters' own polymer cleaner is also the right chemistry for this film |
+| 4 | Flow cell lining is Teflon AF; Waters notes proteins stick to it (WKB9536) and gives a cleaning sequence (WKB48267). Polyelectrolytes adsorb to PTFE only after plasma activation (Lappan 1999); fluoropolymers are adhesion-poor (Domalanta 2024) | Flow cell gets static NH₄OH holds plus the Waters flow-cell clean |
+| 4 | The I-Class FL injection valve is a user-replaceable cartridge (SKU 700006069); the flow cell is user-replaceable (WKB295516) | Every wetted part now has a defined end point: verified clean, or replaced |
+| 4 | Bare steel holds anionic dye at pH 3 (false positive) | In-system AO7 judged by a plateau test across two cleaning rounds; ATP compared with the pre-coating reference, which already includes the bare steel |
 
-## Failure modes (protocol 05 with its verify-and-repeat loop)
+## Failure modes (updated round 4)
 
 | # | Failure mode | Coverage | P(not removed) |
 |---|---|---|---|
-| 1 | Deposit isn't uncured PAH/PAA (amide-crosslinked, dried and heated, or another foulant) | History: kept wet at room temperature, no EDC. Amide formation needs ≥ 175 °C (Shao 2010). NaOCl still degrades PAH | ~1 % |
-| 2 | Bulk film survives 3 h of 1 M NaOH at 60 °C | Uncured PAH/PAA dissolves at pH 12 (Tong 2005), and the protocol is 100× more base plus heat | < 0.5 % |
-| 3 | PAH anchor layer survives all of B1–B5 and the doubled repeat | Four independent mechanisms (neutral desorption with heat, surfactant displacement, oxidative scission, charge-screened desorption) on a weakly adhesive substrate | ~2 % |
-| 4 | Verification passes falsely | Two orthogonal readouts (AO7/TBO at ≈ 1 % of a monolayer, and ATP function) plus a new-tubing control | ~0.5 % |
-| 5 | Parts damaged so they can't be reused | PEEK rated for NaOH far beyond these conditions; NaOCl rated A/B; metal parts kept away from NaOCl | ~0.5 % |
-| | **PEEK needle, loop and tubing: P(all polymer removed and verified)** | | **≈ 95 %** |
-| 6 | Residue on non-PEEK parts (stator, flow cell) survives WKB16167 plus a new rotor seal | Limited to pH ≤ 12; in-system AO7 screen; Waters service for the stator if needed | ~3 % |
-| 7 | Recontamination from syringe, wash lines or vials that held coating solution | WKB16167 purges the syringe and wash lines; new vials | ~1 % |
-| | **Whole flow path** | | **≈ 91 %** |
+| 1 | Deposit isn't uncured PAH/PAA (amide-crosslinked, dried and heated, or another foulant) | History: wet, room temperature, no EDC; amide formation needs ≥ 175 °C (Shao 2010). NaOCl still degrades PAH | ~1 % |
+| 2 | PEEK: bulk film survives 3 h of 1 M NaOH at 60 °C | Uncured PAH/PAA dissolves at pH 12 (Tong 2005) | ~0.3 % |
+| 3 | PEEK: anchor layer survives B1–B5 and the doubled repeat | Four independent mechanisms on an adhesion-poor substrate. **No PEEK-specific study exists; the main gap** | ~2 % |
+| 4 | Bench verification passes falsely | AO7 + TBO with a new-tubing control, plus the ATP test | ~0.5 % |
+| 5 | A part damaged by cleaning | Conditions inside PEEK, steel and fused-silica limits | ~0.5 % |
+| 6 | Valve: residue survives two I2–I7 rounds | Base, ligand exchange (citrate), organic/acid, all with static holds | ~1 % |
+| 7 | Flow cell: residue survives two rounds plus WKB48267 | Fluoropolymer lining binds polyelectrolytes poorly; Waters' sanctioned clean | ~1 % |
+| 8 | In-system verification passes falsely | Plateau test plus ATP against the pre-coating reference | ~0.5 % |
+| 9 | Recontamination (syringe, wash lines, vials) | Every cleaner purged through syringe and wash lines; new vials | ~0.5 % |
 
-The estimates are not independent and should not be read to more than about ±3 %. The main
-uncertainty is #3: no paper measures PAH/PAA removal *from PEEK* specifically. The confidence rests
-on PES as an analogue and on the redundancy of the four mechanisms.
+### Two answers, depending on what counts as "the protocol"
+
+| Scope | Counts as failure | Estimate |
+|---|---|---|
+| **Cleaning alone**, whole flow path (no part replaced) | 1–9 | **≈ 93 %** |
+| **Protocol as written**: clean, verify, repeat once, then replace any part that still fails (PEEK parts, valve cartridge, flow cell are all replaceable) | Only undetected residue or recontamination: 4, 8, 9 | **≈ 98 %** that the whole flow path ends verified polymer-free; ≈ 7 % chance a part has to be replaced along the way |
+
+The estimates are judgment, good to about ±3 %. Cleaning alone at 93 % and the 95 % target are
+inside that band. More literature search will not close the gap. Round 4 found nothing that changes
+#3, and no paper measures PAH/PAA removal from PEEK. The next real gain comes from data: protocol
+06 at step 0 (coated) and after the first B1–B5 round. A pass there drops #2 and #3 to near zero for
+this system, and cleaning alone would then sit at about 96 %.
 
 ## What would move the numbers
 

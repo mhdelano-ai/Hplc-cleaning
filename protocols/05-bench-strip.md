@@ -77,18 +77,33 @@ same solution, capped, so the inside and the outside both get contact.
 
 ## The parts that stay on the instrument (valve, flow cell, sample syringe, wash lines)
 
-Do this while the PEEK parts are out, with a short temporary loop (any clean PEEK or steel tubing)
-fitted so the valve has a flow path:
+These parts are limited to **pH 2–12, no NaOCl, no hot base**. The film there may also be anchored
+differently. On stainless steel, PAA binds the oxide through carboxylate–metal coordination bonds,
+which hold more strongly than on silica (Neßlinger 2022). On the flow cell's Teflon AF lining,
+binding is hydrophobic. So this sequence adds **ligand exchange** (citrate) to Waters' own polymer
+clean, and uses **static holds** instead of quick flushes.
 
-1. Run Waters' acid/base polymer clean, **WKB16167**: water → 10 % NH₄OH → 10 % NH₄OH / 100 % IPA →
-   water → water:ACN:MeOH:IPA 1:1:1:1 + 2–10 % formic acid → water → IPA → water. Include
-   "purge sample manager lines (syringes and wash)". Every solution stays within pH 2–12.
-2. **Replace the injection-valve rotor seal.** It is a consumable, and its grooves carried the coating
-   solutions, so this removes one hiding place outright.
-3. **In-system AO7 check** (protocol 06, in-system variant): if amine residue shows up in the
-   stator or flow cell, repeat step 1 with a 1 h static hold of 10 % NH₄OH. If residue persists,
-   take the stator to Waters service: bench-soaking it needs its material confirmed first.
-   Stainless tolerates NaOH but **not NaOCl or chloride**.
+Do this while the PEEK parts are out, with a short temporary loop fitted so the valve has a flow
+path. Use the new PEEK tubing bought as the protocol 06 control, or any clean tubing. Fill all
+solvent lines, the sample syringe and the wash lines with each solution in turn (WKB16167 "purge
+sample manager lines"). Use **new vials** for every cleaner.
+
+| Step | Solution | Delivery | Mechanism |
+|---|---|---|---|
+| I1 | Water | 10 min at 0.5 mL/min | Clear method solvents |
+| I2 | **10 % NH₄OH** (≈ 5.6 M NH₃, calculated pH ≈ 12.0) | Flush 10 min, then **stop flow 1 h**; repeat 3× | Same pH at which uncured PAH/PAA dissolves (Tong 2005). Carboxylates release from metal oxides at basic pH (Deblock 2022). This is Waters' polymer cleaner (WKB16167) |
+| I3 | 10 % NH₄OH / IPA (WKB16167 line split) | 20 × 10 µL injections, as WKB16167 | Hydrophobic contacts (Teflon AF, rotor seal) |
+| I4 | Water | 10 min | Never let ammonia meet the next acid at high concentration |
+| I5 | **0.1 M citric acid** (pH ≈ 2.1; adjust to pH 2.5 with NaOH if your unit's spec is strictly > 2) | Flush 10 min, then **stop flow 1 h**; repeat 2× | Ligand exchange: citrate is the strongest common desorber of carboxylates and phosphates from Fe oxides (Gypser 2019; Yan 2015). Citric acid is a standard stainless passivation agent, so it doesn't pit steel the way chloride does |
+| I6 | Water, then 10 % NH₄OH 30 min static, then water | | Redissolves PAA released (protonated) by I5 |
+| I7 | WKB16167 finish: water:ACN:MeOH:IPA 1:1:1:1 + 2–10 % formic acid → water → IPA → water | As WKB16167 | Organic/acid polish; checks the pH is back to neutral |
+| I8 | Flow cell, only if its energy or noise is worse than the pre-coating record | WKB48267: ACN → 1 % formic acid 30 min → (phosphoric acid only per Waters) → water | Waters' own flow-cell clean |
+
+Then verify (protocol 06 in-system variant and protocol 04 ATP test). **If the valve or the flow
+cell fails verification after a second I2–I7 round**, replace that part. Both are user-replaceable:
+injection valve cartridge for I-Class FL, Waters SKU 700006069 (engineering code 289006463; check it
+matches your unit), and flow cell (WKB295516). Ask Waters whether the rotor seal is sold separately;
+if so, replace it regardless, since it is the cheapest hiding place to remove outright.
 
 ## Reassemble and confirm
 

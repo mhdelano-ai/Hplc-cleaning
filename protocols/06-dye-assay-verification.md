@@ -40,12 +40,26 @@ groups.
 
 **Pass:** ≤ negative control + 3 SD (n ≥ 3 reads), **and** ≤ 2 % of the positive control.
 
-## In-system variant (valve, flow cell): qualitative only
+## In-system variant (valve, flow cell): screen plus plateau test
 
-1. Change mobile phase to pH 3 water (HCl); this is within the pH 2–12 range.
-2. Inject AO7 repeatedly from a vial through the loop. Then flush with pH 3 water at method flow
-   until the 485 nm baseline is flat.
-3. Switch the mobile phase to 1 % NH₄OH (pH ≈ 11) and record at 485 nm (PDA). A desorption peak
-   means amine residue somewhere in the path. No peak above baseline noise is a pass.
-4. Flush with water and then return to method solvents. This variant has no negative control, so
-   treat it as a screen. Its detection limit has not been established.
+Bare stainless oxide is positively charged at pH 3, so it can hold AO7 with no polymer present (a
+false positive). There is no clean-steel reference, so judge by **whether the signal keeps falling
+with more cleaning**: polymer residue does, steel background doesn't.
+
+1. Fit the clean or new PEEK parts, which have a known bench background. Change mobile phase to
+   pH 3 water (HCl); this is within pH 2–12.
+2. **Calibrate:** inject a known amount of AO7 (e.g. 10 µL of 10 µM = 100 pmol) in pH 12 solution
+   directly to the detector at 485 nm, to convert peak area to pmol.
+3. **Load:** inject AO7 (in pH 3 water) 5× through the loop. Flush with pH 3 water at method flow
+   until the 485 nm baseline is flat (≥ 30 min).
+4. **Desorb:** switch to 1 % NH₄OH and record at 485 nm. Integrate the desorption peak (pmol). Also
+   note any 485 nm baseline offset that remains before desorption: dye held in the flow cell's own
+   light path.
+5. Flush with water. **Plateau test:** run one more I2–I7 round (protocol 05), then repeat 2–4.
+   - Second signal within ±20 % of the first, and both < 5 % of one calculated PAH monolayer on the
+     in-system wetted area (≈ 1 nmol/cm², UNVERIFIED): **pass** (background).
+   - Second signal clearly lower than first: residue was being removed. Repeat until two rounds
+     agree.
+6. Flush with water and return to method solvents. The ATP test against the **pre-coating** reference
+   is the decisive in-system check: that reference already includes whatever ATP–steel interaction
+   the bare system had.
