@@ -35,8 +35,79 @@ Found via Consensus search; read the full papers before relying on specific numb
    assemblies containing PAH and PAA. *Macromolecules.*
    https://consensus.app/papers/details/w:1c60181e-c6b5-4d68-be75-ab51c940ed8f/
 
+9. Ilyas, S. et al. (2014). Multifunctional polyelectrolyte multilayers as nanofiltration membranes
+   and as sacrificial layers for easy membrane cleaning. *J. Colloid Interface Sci.*
+   https://consensus.app/papers/details/w:42c7b791-5776-40d3-9e70-7b809aaf2ac9/
+   — PAH/PAA on a PES UF support removed with pH 3, 3 M NaNO₃; resistance back to near pristine
+   (9.9 vs 9.7 × 10¹² m⁻¹) and recoating reproduced the original membrane.
+10. Menne, D. et al. (2016). Regenerable polymer/ceramic hybrid nanofiltration membrane based on
+    polyelectrolyte assembly by layer-by-layer technique. *J. Membr. Sci.*
+    https://consensus.app/papers/details/w:47c0fc04-9dca-4271-b21e-3bc7952201e8/
+    — PDADMAC/PSS deconstructed with concentrated salt, ionic surfactants and hypochlorite in
+    succession; rebuilt film had identical properties.
+11. de Grooth, J. et al. (2015). Long term physical and chemical stability of polyelectrolyte
+    multilayer membranes. *J. Membr. Sci.*
+    https://consensus.app/papers/details/w:91b74bf0-2561-4d2c-8733-1a6c2a883c83/
+    — PEMs on non-ionic PES lost performance with each backwash (weak adhesion); on sulfonated PES
+    they did not. PAH-based PEMs degraded after 24,000 ppm·h NaOCl (pH 8).
+12. Xu, W. et al. (2025). Performance evolution of polyelectrolyte hollow fiber nanofiltration
+    membranes under chlorine exposure. *Environ. Sci. Technol.*
+    https://consensus.app/papers/details/w:02545ade-b12f-40ca-bb83-85b8fff59ac9/
+    — NaClO targets PAH: N-chlorination, hydrolysis, chain scission, detachment.
+13. Rojas, O. J. et al. (2002). Effect of polyelectrolyte charge density on the adsorption and
+    desorption behavior on mica. *Langmuir.*
+    https://consensus.app/papers/details/w:e9a74231-a64d-4ed1-8935-ef8aab2260f5/
+    — Lower charge density makes polyelectrolytes easier to desorb; anionic surfactant desorbs
+    better than salt, but not high-charge polycations (insoluble complexes).
+14. Nylander, T. et al. (2006). Formation of polyelectrolyte–surfactant complexes on surfaces.
+    *Adv. Colloid Interface Sci.*
+    https://consensus.app/papers/details/w:1ebebad5-ba8a-4ce2-89a2-4f1fe4a6f983/
+    — Polyelectrolyte adsorption only partly reversible.
+15. de Vos, W. M. et al. (2014). Adsorption and surfactant-mediated desorption of PVP on silica.
+    *Langmuir.* https://consensus.app/papers/details/w:bf4c6d5b-9d01-4e6a-b19c-69b36b1b3f78/
+    — SDS desorbs a neutral adsorbed polymer; high surface charge protects it.
+16. Terada, E. et al. (2004). Adsorption of cationic cellulose derivative/anionic surfactant
+    complexes onto hydrophobized silica. *Langmuir.*
+    https://consensus.app/papers/details/w:1ada1e56-30eb-4808-b4f3-cfa1a653f844/
+    — Diluting polycation/SDS mixtures with water increases deposition (complex precipitates):
+    rinse SDS out at high pH before water.
+17. Noel, S. et al. (2011). Quantification of primary amine groups available for subsequent
+    biofunctionalization of polymer surfaces. *Bioconjugate Chem.*
+    https://consensus.app/papers/details/w:fe3c29ba-0e95-44fd-8674-6cf338c9673c/
+    — Orange II assay, 5–200 pmol/mm², validated against XPS on PET.
+18. Yue, L. et al. (2024). Quantifying functional groups in the active layer of polyamide NF
+    membranes via the dye adsorption method. *Front. Mater. Sci.*
+    https://consensus.app/papers/details/w:29cef14f-c85a-46c7-bc7c-febe826bebe7/
+    — Orange II (amines) and TBO (carboxyls) adsorption/desorption method.
+19. Kay, I. P. et al. (2024). Amination of PP-g-MA using reactive extrusion. *J. Appl. Polym. Sci.*
+    https://consensus.app/papers/details/w:5a6bbf20-1d2b-4995-b5eb-a8901a3be6fe/
+    — Paired AO7 amine / TBO carboxyl assays on a thermoplastic.
+20. Münstedt, H. & Grossmann, J. (2022). Surface modifications of PEEK. *Polymers.*
+    https://consensus.app/papers/details/w:aac694ff-7f1f-4408-9371-abbb1801a45a/ ; and Soares, P. M.
+    et al. (2022), scoping review, *J. Adhes. Dent.*
+    https://consensus.app/papers/details/w:a614859b-16bf-4fe1-baa4-ba0604abd018/
+    — Untreated PEEK is inert and adhesion-poor; bonding needs sulfonation/plasma/abrasion.
+
+## Vendor documents
+
+- Waters, ACQUITY UPLC I-Class system specifications: system pH range **2–12** (from search result
+  summary; the PDF did not load, so confirm on your unit's spec sheet). I-Class PLUS: pH 1–12.5.
+  https://help.waters.com/content/dam/waters/es/support/usermanuals/2012/USRM134656627/acquity_uplc_i-class_system_specifications.pdf
+- Waters WKB16167, acid/base cleaning after PEG or other polymer contamination (I-Class listed):
+  water → 10 % NH₄OH → 10 % NH₄OH + IPA → water → water:ACN:MeOH:IPA 1:1:1:1 + 2–10 % formic acid
+  → water → IPA → water; includes purging sample manager syringes and wash lines.
+  https://support.waters.com/KB_Inst/Chromatography/WKB16167_How_to_clean_an_ACQUITY_UPLC_using_Acid_base_cleaning_protocol_after_severe_PEG_contamination_or_other_contamination
+- Victrex chemical resistance guide: NaOH 10 % and 50 % rated A at 23/100/200 °C (table text
+  garbled in extraction; check the PDF). NaOCl rated A in some reproductions, "B, good" (<20 %) in
+  others: UNVERIFIED at the 0.5 % / room temperature used here, but well inside both.
+  https://www.victrex.com/-/media/downloads/technical-guides/victrex_chemical_resistance_en_us.pdf
+
 ## To find
 
-- Waters ACQUITY UPLC I-Class system guide: solvent compatibility and pH limits; PEEK
-  needle/loop part specifications.
-- Removal of polyelectrolytes from PEEK or other hydrophobic polymer surfaces specifically.
+- Waters I-Class: confirm pH 2–12 on the spec sheet (PDF unavailable 2026-12-12); injection-valve
+  stator and rotor-seal materials; flow cell limits; PEEK needle/loop part numbers.
+- Removal of polyelectrolytes from PEEK specifically: still not found (searched 2026-12-12).
+  Closest analogue is non-ionic PES (refs 9, 11). This is the main gap in
+  `docs/confidence-assessment.md`.
+- Original Orange II and TBO assay conditions (dye concentration, times): read Noel 2011 and
+  Yue 2024 before running protocol 06.

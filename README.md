@@ -19,19 +19,25 @@ and never heated (uncured). The symptom is poor ATP peak shape and recovery. Ful
 Which cleaning solution (or sequence) removes the multilayer **completely**, without
 damaging PEEK or the rest of the I-Class flow path, and how do we prove it is gone?
 
-## Approach (chosen: stepwise in-system clean)
+## Approach (recommended since 2026-12-12: bench strip + in-system polymer clean)
 
-There are no spare parts, so cleaning runs on the instrument, mildest step first
-(0.01 M NaOH → 0.1 M NaOH → pH 3 / 3 M NaCl → acidified IPA:water). Cleaners go in from
-vials through the needle and loop, so the stainless-steel pump only sees water. After
-every step an **ATP flow-injection test** is compared with the pre-coating reference
-chromatograms. Stop at the first step that passes.
+1. **PEEK needle, loop and tubing come off and are stripped on the bench**
+   ([`protocols/05-bench-strip.md`](protocols/05-bench-strip.md)): hot 1 M NaOH → SDS in NaOH →
+   0.5 % NaOCl → pH 3 / 3 M NaCl → acidified IPA:water. These are four independent ways to remove
+   the last PAH layer, and none is allowed in-system (the I-Class is rated pH 2–12).
+2. **Valve, flow cell, syringe and wash lines** get Waters' own polymer clean (WKB16167, within
+   pH 2–12) and a new rotor seal.
+3. **Proof:** Orange II (PAH) and TBO (PAA) dye assays on the parts, against a new-tubing control
+   ([`protocols/06-dye-assay-verification.md`](protocols/06-dye-assay-verification.md)). Then the
+   ATP test against the pre-coating reference ([`protocols/04-verification.md`](protocols/04-verification.md)).
 
-- Procedure: [`protocols/03-in-system-cleaning.md`](protocols/03-in-system-cleaning.md)
-- ATP test and pass criteria: [`protocols/04-verification.md`](protocols/04-verification.md)
-- Step list: [`experiments/matrix.csv`](experiments/matrix.csv)
-- Protocols 01–02 (coating and screening spare PEEK coupons) are kept for later, if spare
-  tubing becomes available.
+Estimated chance that this removes all polymer: **≈ 95 % for the PEEK parts, ≈ 91 % for the whole
+flow path**. These are judgment estimates with the failure modes listed in
+[`docs/confidence-assessment.md`](docs/confidence-assessment.md), not results.
+
+The earlier stepwise in-system plan ([`protocols/03-in-system-cleaning.md`](protocols/03-in-system-cleaning.md),
+step list in [`experiments/matrix.csv`](experiments/matrix.csv)) is kept for reference. Its step 2
+is out of the instrument's pH range.
 
 A Monte Carlo simulation ranking ten cleaners, with the predicted outcome of the step
 sequence, is in [`docs/simulation.md`](docs/simulation.md) (predictions with mostly unverified
@@ -44,8 +50,9 @@ are in [`docs/compatibility-and-safety.md`](docs/compatibility-and-safety.md).
 ## Layout
 
 ```
-docs/          background, system configuration, compatibility and safety
-protocols/     step-by-step procedures (coupon prep, screen, in-system clean, verification)
+docs/          background, system configuration, compatibility and safety, confidence
+protocols/     step-by-step procedures (coupon prep, screen, in-system clean, ATP test,
+               bench strip, dye assays)
 experiments/   experiment matrix (CSV) and one log file per run
 data/raw/      instrument exports, untouched (never edit)
 data/processed/ tidy CSVs produced from raw data
@@ -75,4 +82,8 @@ pytest analysis/tests
 - [x] Simulated 10 cleaners + matrix sequence (`docs/simulation.md`): last PEEK-bound layer
       and the needle are the predicted bottlenecks
 - [ ] Baseline ATP test (then rerun the simulation with `--r0`)
-- [ ] Steps 1–4 with an ATP test after each
+- [x] Literature rounds 1–3 (2026-12-12): bench strip protocol 05, dye verification 06,
+      confidence assessment
+- [ ] Order a new 0.010 in ID PEEK tubing piece (negative control for protocol 06) and a rotor seal
+- [ ] Ask Waters: stator material, flow cell limits, confirm pH 2–12
+- [ ] Protocol 06 on the coated parts (positive control), then protocol 05, 06, ATP test

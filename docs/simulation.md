@@ -17,6 +17,11 @@ Scope, chosen in the interview on 2026-12-11:
 - Slow-push delivery (10 min contact per cycle), swept from 0 to 20 cycles.
 - Coated-state ATP recovery 20–30 %, from the user's estimate.
 
+> Note (2026-12-12): the recommended plan is now the bench strip,
+> [`../protocols/05-bench-strip.md`](../protocols/05-bench-strip.md), with hours of contact at
+> 60 °C, a surfactant and an oxidant. This model covers only in-system delivery and has no rate
+> data for those steps. See [`confidence-assessment.md`](confidence-assessment.md).
+
 ## Conclusions
 
 1. **Strong base is the best single lever, but no single cleaner reaches a 90 % chance of
