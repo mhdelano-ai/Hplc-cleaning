@@ -1,7 +1,8 @@
 step,cleaner,ph_target,salt_M,delivery,cycles,hold_min_per_cycle,flush_after,stop_if
-0,none (baseline ATP test),,0,,,,,
-1,0.01 M NaOH,12,0,loop fill + hold (100 uL) + needle draws,10,5,water to neutral pH,ATP test passes
-2,0.1 M NaOH,13,0,loop fill + hold + needle draws,10,10,water to neutral pH,ATP test passes
-3,3 M NaCl adjusted to pH 3 with HCl,3,3,loop fill + hold,5,5,water immediately; to neutral pH,ATP test passes
-4,50:50 IPA:water + 0.1% formic acid,~2.7,0,loop fill + hold,5,10,water,ATP test passes
-5,decision: replace parts / isolate valve or flow cell,,,,,,,
+0,none (water blank + baseline ATP test),,0,,,,,
+1,0.1 M NaOH,13,0,slow-push plug (100 uL; 0.01 mL/min x 13 min),6,10,water to neutral pH,ATP test passes
+2a,0.1 M Na2S2O8 (sodium persulfate; no base),5,0,slow-push plug,5 (one per oxidation cycle),10,water 2 min only,
+2d,10 mM FeSO4 (sulfate not chloride; fresh <1 h),4-4.5,0,slow-push plug after needle wash,5 (one per oxidation cycle),10,water 5 min,
+3,0.1 M HNO3,1,0,slow-push plug,2,10,water 10 min; ferrozine check must match blank,
+4,0.1 M NaOH,13,0,slow-push plug,6,10,water to neutral pH,ATP test passes
+5,decision: repeat 2-4 once / bench strip (protocol 05) / replace parts,,,,,,,

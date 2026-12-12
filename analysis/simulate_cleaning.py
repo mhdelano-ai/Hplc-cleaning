@@ -69,7 +69,8 @@ GLOBAL_RANGES = {
     "needle_id_cm": (0.015, 0.05),  # needle ID unknown
 }
 
-# Matrix sequence (experiments/matrix.csv), delivered by slow push.
+# Earlier matrix sequence (experiments/matrix.csv before the 2026-12-12 revision of
+# protocol 03), delivered by slow push. The revised sequence is not modelled.
 SEQUENCE = (("C01", 10), ("C02", 10), ("C04", 5), ("C05", 5))
 
 

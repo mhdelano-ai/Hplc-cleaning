@@ -37,9 +37,11 @@ The protocol as written (clean, verify, repeat once, replace any part that still
 verified polymer-free flow path **≈ 98 %** of the time. These are judgment estimates with the failure modes listed in
 [`docs/confidence-assessment.md`](docs/confidence-assessment.md), not results.
 
-The earlier stepwise in-system plan ([`protocols/03-in-system-cleaning.md`](protocols/03-in-system-cleaning.md),
-step list in [`experiments/matrix.csv`](experiments/matrix.csv)) is kept for reference. Its step 2
-is out of the instrument's pH range.
+The in-system plan ([`protocols/03-in-system-cleaning.md`](protocols/03-in-system-cleaning.md),
+step list in [`experiments/matrix.csv`](experiments/matrix.csv)) was revised on 2026-12-12 for a
+PAH-only residue: 0.1 M NaOH plugs first, then Fe²⁺-activated persulfate cycles → 0.1 M HNO₃ →
+0.1 M NaOH. It uses injection plugs at pH 1–13 (user's limit, source to be recorded); the pump
+only pumps water.
 
 A Monte Carlo simulation ranking ten cleaners, with the predicted outcome of the step
 sequence, is in [`docs/simulation.md`](docs/simulation.md) (predictions with mostly unverified
