@@ -163,6 +163,11 @@ Found via Consensus search; read the full papers before relying on specific numb
 - 316 stainless steel with 0.1 M persulfate / 10 mM FeSO₄ / 0.1 M ascorbic or nitric acid at room
   temperature: no source yet. A compatibility chart rates ammonium persulfate "B" on 316L.
 - Source for the pH 1–13 injection-plug limit used in protocol 03.
+- Protocol 03 route B (bleach): 316 stainless steel in 0.5 % NaOCl at pH 10–13, room temperature,
+  ≈ 2 h moving contact per round (pitting risk); carbon-filled PEEK with dilute NaOCl; galvanic
+  coupling of carbon-filled PEEK to stainless in chloride; how fast N-chlorinated PAH reverts to
+  charged amine in water; whether the 24,000 ppm·h dose (de Grooth 2015, pH 8) transfers to pH 11.
+- I-Class binary pump minimum flow (0.010 mL/min assumed in protocol 03): confirm.
 
 - Waters I-Class: confirm pH 2–12 on the spec sheet (PDF unavailable 2026-12-12); stator and
   rotor-seal materials (not found in round 4); whether the FL rotor seal is sold separately;

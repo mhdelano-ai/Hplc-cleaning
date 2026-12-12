@@ -77,7 +77,8 @@ same solution, capped, so the inside and the outside both get contact.
 
 ## The parts that stay on the instrument (valve, flow cell, sample syringe, wash lines)
 
-These parts are limited to **pH 2–12, no NaOCl, no hot base**. The film there may also be anchored
+These parts are limited to **pH 2–12, no NaOCl, no hot base** in this protocol (NaOCl in the valve
+only as protocol 03 route B moving plugs, never on the same day as the NH₄OH steps below). The film there may also be anchored
 differently. On stainless steel, PAA binds the oxide through carboxylate–metal coordination bonds,
 which hold more strongly than on silica (Neßlinger 2022). On the flow cell's Teflon AF lining,
 binding is hydrophobic. So this sequence adds **ligand exchange** (citrate) to Waters' own polymer

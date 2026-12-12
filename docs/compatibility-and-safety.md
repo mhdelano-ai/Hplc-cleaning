@@ -17,6 +17,10 @@ The notes below are general guidance, not Waters' specification.
   200 °C. Protocol 05 uses 1 M (4 %) NaOH at 60 °C, **off the instrument**.
 - Dilute NaOCl (0.5 %, room temperature) is within PEEK ratings (A or B in vendor charts;
   UNVERIFIED at these exact conditions). Keep NaOCl away from stainless parts (pitting).
+  The one exception is protocol 03 route B: 0.5 % NaOCl at pH 10–13 as **moving plugs only**,
+  at most two rounds, through a valve whose rotor seal is carbon-filled PEEK and whose stator is
+  DLC-coated with stainless ports. The stainless ports are the accepted risk (pitting can't be
+  undone). Never a static hold in the valve.
 
 ## The instrument: pH 2–12
 
