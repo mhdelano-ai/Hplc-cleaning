@@ -2,7 +2,7 @@ step,sample_type,injection,area,height,tailing,width_50,rt_min,peaks_in_window,p
 reference,atp,1,,,,,,,,,,,pre-coating ATP reference (decision D3): type the Empower results; split peak: enter the sum of both areas and 2 in peaks_in_window,
 reference,atp,2,,,,,,,,,,,pre-coating ATP reference (decision D3): type the Empower results; split peak: enter the sum of both areas and 2 in peaks_in_window,
 reference,atp,3,,,,,,,,,,,pre-coating ATP reference (decision D3): type the Empower results; split peak: enter the sum of both areas and 2 in peaks_in_window,
-reference,blank,4,,,,,,,,,,,"pre-coating blank, if one was run: 0 if there is no ATP peak; else delete this row",
+reference,blank,4,,,,,,,,,,,"pre-coating blank: its area, or 0 if there is no ATP peak; delete this row if no blank was run",
 run01,blank,1,,,,,,,,,,,S1 blank (water): enter 0 if there is no ATP peak; an empty cell counts as not checked,
 run01,atp,2,,,,,,,,,,,S2 ATP standard; split peak: enter the sum of both areas and 2 in peaks_in_window,
 run01,atp,3,,,,,,,,,,,S2 ATP standard; split peak: enter the sum of both areas and 2 in peaks_in_window,

@@ -129,18 +129,34 @@ actions that matter.
 `.claude/settings.json` switches on a guard hook. Before Claude edits a file, runs a shell command or
 uses a connector tool, Claude Code runs `.claude/hooks/guard.py` with `python3`. The hook:
 
-- **Blocks** any edit, move or delete in `data/raw/`. Claude sees: "data/raw is read-only (CLAUDE.md).
-  Write derived files to data/processed." Saving a **new** file in `data/raw/` is allowed.
+- **Blocks** any edit, move, delete or overwrite in `data/raw/`. Claude sees: "data/raw is read-only
+  (CLAUDE.md). Write derived files to data/processed." Saving a **new** file in `data/raw/` is allowed,
+  and so is copying several new files in at once.
+- **Blocks** `git clean` while `data/raw/` has files that aren't committed. Claude commits the uploads
+  first.
+- **Asks you** when it can't tell whether a command overwrites or removes a `data/raw/` file: for
+  example a file name held in a variable or produced by a command, a folder that doesn't exist yet
+  (unzip to a temporary folder, then copy from it), or an archive it can't list. It also asks before
+  `git reset --hard`, `git checkout -f` or `git stash` while `data/raw/` has uploads that aren't
+  committed. The hook's reason starts: "data/raw is read-only (CLAUDE.md). Write derived files to
+  data/processed. The hook can't tell whether this command overwrites or removes a data/raw file.
+  Confirm."
 - **Asks you** before Claude edits [`rulings.csv`](rulings.csv) or
   [`compatibility-and-safety.md`](compatibility-and-safety.md). The hook's reason: "Rulings and hard
   limits change only on the user's explicit statement with a source. Confirm this edit."
 - **Asks you** before Claude sends an email or message, or replies or forwards one, through a
   connector (for example Gmail). The hook's reason: "Project rule: drafts only. Confirm sending." Saving
   a draft doesn't ask. Messages between Claude's own sessions aren't affected.
+- **Asks you** before Claude creates or answers a calendar event, shares a file, requests access, sends
+  an invite, or uses an order or buy tool. The hook's reason: "Project rule: never order, buy or contact
+  anyone on the user's behalf (CLAUDE.md). Confirm this action."
 
 When you see one of these prompts:
-- **Approve** only if you stated that decision in this conversation, with its source (section 7), or
-  you said "send it".
+- **Rulings or safety doc:** approve only if you stated that decision in this conversation, with its
+  source (section 7).
+- **Sending:** approve only if you said "send it".
+- **Contact or order:** approve only if you asked for exactly that action in this conversation.
+- **data/raw "can't tell":** decline, unless you know the command only adds new files.
 - **Decline** otherwise, and tell Claude what you meant.
 
 The hook is a backstop, not a sandbox. `CLAUDE.md` is the rule; the hook catches mistakes.
@@ -181,8 +197,10 @@ Or say straight away what you want ("Run 01 done, files attached ...", section 1
 2. If you named a branch (your uploads or log edits), fetches it and merges it into its own `claude/...`
    branch.
 3. Runs `python -m analysis.inbox`. A file in `data/raw/` that isn't in the ledger is unhandled work.
-   Today it shows no new files and two open ones: the 2026-12-12 screenshots, which need Empower exports
-   (Run 01, part A).
+   For each new file the inbox suggests the ingest command; for a file with its own step labels (the
+   hand-entry sheet) it says "no --step". If a run log has moved, it warns "ledger rows whose run log does
+   not exist (moved?)" and prints the command that re-points them. Today it shows no new files and two
+   open ones: the 2026-12-12 screenshots, which need Empower exports (Run 01, part A).
 4. If your message doesn't say what you want, Claude replies in three lines: where things stand, the
    next action, the decisions waiting.
 
@@ -237,7 +255,7 @@ listed under "Confirm on the day"). The last lines also say which decisions are 
 | 0 | PASS |
 | 1 | DEFER |
 | 2 | BLOCK |
-| 3 | Input error: the plan itself is wrong, e.g. a solution code that isn't in the catalog |
+| 3 | Input error: the plan itself is wrong, e.g. a solution code that isn't in the catalog. Any unexpected error also gives 3 |
 
 ### 4.3 Worked examples (real output, shortened)
 
@@ -323,7 +341,10 @@ Step N3: NACL_0P5_1M (in-system, plug)
           "No chloride anywhere (no HCl, NaCl, FeCl₂, bleach)."
 ...
 OVERALL: BLOCK (exit 2)
+Decisions needed (for reference only: the plan is BLOCKed, so these would not make it runnable): ...
 ```
+
+On a BLOCKed plan the decisions listed are for reference only. Approving them would not make it runnable.
 
 ---
 
@@ -401,8 +422,14 @@ The steps depend on your Empower setup, so they are general:
 4. **Make every blank appear in the export**, also a blank with no peak (turn on reporting of missing
    peaks, if your setup offers it). A blank with no peak may show an empty area; the tools read that as 0.
    A blank that isn't in the export can't be checked.
-5. Put "blank" or "water" in the sample name of every blank: the tools use the name to tell blanks from
-   ATP injections. A name with both "blank" and "ATP" counts as a blank.
+5. **Name the samples so the tools can tell blanks from ATP injections.** They go by the sample name:
+   - ATP sample names must not contain "water", "blank" or "blk" (for example "ATP std").
+   - Blank names should contain "Blank" and not "ATP" (for example "Blank 1", "Blank 2").
+
+   A name with "water", "blank" or "blk" counts as a blank, even if it also has "ATP". If a name already
+   acquired breaks this rule (for example "Cond C ATP after overnight water"), tell Claude which samples
+   are ATP and which are blanks. Claude then ingests with `--type TEXT=atp` or `--type TEXT=blank`
+   (section 6.5).
 6. If several conditions (such as 12-12 A, B and C) share a sample name and Injection Id can't be
    exported, **export each condition as its own file**. Otherwise they can't be told apart.
 7. Name the file `YYYY-MM-DD_04-verification_<description>.csv`, with the date the data were acquired.
@@ -439,16 +466,18 @@ export (attach it, or commit it on your branch).
 - Fill `tailing` for every ATP row. Without it, tailing is "not checked".
 - Fill `pressure_psi` on the `run01` rows with the log's "Pressure at start". Leave it empty on the
   `reference` rows unless the reference recorded one.
-- Fill the `reference` rows. Without reference numbers there is no verdict. If you exported the reference
-  instead, delete the `reference` rows here.
+- Fill the `reference` rows. Without reference numbers there is no verdict. The reference blank row
+  takes its area, or 0 if there is no ATP peak; delete that row if no blank was run. If you exported the
+  reference instead, delete the `reference` rows here.
 - Delete the `2026-12-12_A`, `_B` and `_C` rows if you don't have those numbers.
 - Use a decimal point (1.32), not a decimal comma. Keep the first row (the column names) as it is, and
   save as CSV.
 
 Claude saves your sheet as a dated copy in `data/raw/` (for example
 `data/raw/2026-12-15_04_run01_hand-entry.csv`) and ingests it **without** `--step`: the sheet carries its
-own step labels. If you send the sheet before any area is filled in, the tool stops with "no numbers
-yet".
+own step labels and sample types. If you send the sheet before any area is filled in, ingest counts every
+row "with no area" (for example "run01: 8 ATP (8 with no area), 3 blank (3 with no area)"), and the
+comparison stops with "no numbers yet".
 
 ### 6.4 Screenshots are pictures, not data
 
@@ -472,17 +501,28 @@ Screenshots are welcome: they show peak shape at a glance. But:
    ```
 
    - `--pressure` is the log's "Pressure at start, at method flow". The end pressure stays in the log.
+     It is for a file that holds one run: ingest refuses it for a file with several steps.
    - One export with several conditions gets one label per condition, e.g.
      `--step "Cond A=2026-12-12_A" --step "Cond B=2026-12-12_B"`. A row gets the label if its sample name,
-     sample set or date acquired contains the text (upper or lower case alike). A row that matches two
+     sample set, date acquired or Injection Id contains the text (upper or lower case alike). A row that matches two
      texts is an error; a text that matches nothing gives a warning. So short texts are risky: "A" also
      matches "ATP".
-   - After writing, ingest prints the number of ATP and blank injections per step. For a file with several
-     conditions, or a new export format, Claude shows you these counts (and the parsed table) to check.
+   - The sample name decides blank or ATP (section 6.1, step 5). When a name breaks the naming rule,
+     Claude adds `--type TEXT=atp` or `--type TEXT=blank`. A row whose **sample name** contains the text
+     (upper or lower case alike) gets that type, whatever the name says. For example
+     `--type "overnight=atp"` for "Cond C ATP after overnight water". A row that matches texts of both
+     types is an error; a text that matches nothing gives a warning. A name with both "ATP" and "water",
+     "blank" or "blk" gets a warning: "the name has both 'atp' and blank/water/blk; taken as a blank. If
+     it is an ATP injection, ingest again with --type 'TEXT=atp' ...".
+   - After writing, ingest prints "injections per step (check against the run log):" with a line per
+     step, such as "run01: 3 ATP, 2 blank" ("(N with no area)" is added when areas are empty). It ends
+     with a "next:" line that gives the comparison command. For a file with several conditions, or a new
+     export format, Claude shows you these counts (and the parsed table) to check.
    - `--peak ATP` is added only when the export names the ATP peak and also integrates a separately named
      system or solvent peak. Otherwise every integrated peak counts; a split ATP peak counts in full and is
      judged by the split-peak check.
-   - Your hand-entry sheet is ingested with no `--step` and no `--pressure`:
+   - Your hand-entry sheet is ingested with no `--step`, `--pressure` or `--type` (it has its own `step`,
+     `sample_type` and `pressure_psi` columns):
      `python -m analysis.ingest data/raw/2026-12-15_04_run01_hand-entry.csv --run-log experiments/next-run/log.md`.
 3. Compares the run with the pre-coating reference (protocol 04):
 
@@ -539,6 +579,12 @@ blank after ATP; pressure within ±10 % of the pre-coating value; a single peak 
   step is then INCOMPLETE, not FAIL.
 - **tailing:** the export or the hand-entry sheet has no tailing values.
 - **split_peak:** the hand-entry sheet has no `peaks_in_window` values.
+
+A step can also get no verdict at all:
+- "<step>: only blank rows (check the sample names, or ingest with --type TEXT=atp)." Its ATP samples
+  were probably taken as blanks because of their names (section 6.1, step 5). Tell Claude which samples
+  are ATP; Claude ingests again with `--type`.
+- "<step>: no ATP areas yet (skipped)." The step has ATP rows, but no area was entered or exported.
 
 The replicate RSD is reported but not judged until D5 is decided.
 
@@ -607,7 +653,8 @@ Rulings belong to you. Claude never approves one by itself.
 ## 8. Email and other outbound actions
 
 **Drafts only.** Claude may write a draft. It never sends one without your explicit OK in the
-conversation, and the hook asks you before any send. Claude never orders, buys or contacts anyone for you.
+conversation, and the hook asks you before any send. Claude never orders, buys or contacts anyone for you;
+the hook also asks before calendar events, invites, file sharing and order tools (section 2.4).
 
 ### 8.1 The Waters email
 
@@ -720,6 +767,7 @@ Files/log on branch: <name or none>.
 Reference (D3) = Empower project <name>, sample set <name>; ATP <salt form>, <conc> in <volume> µL; <nm> nm;
 <flow> mL/min; run time <min>; processing method <name>; <n> injections; pressure <psi, or not recorded>.
 12-12 conditions: A = <sample name / sample set / Injection Id>, B = <...>, C = <...> (or: not exported).
+Names that break the naming rule (6.1, step 5): <e.g. "Cond C ATP after overnight water" is ATP / none>.
 Log: <attached / on the branch above / values below: TUV on 09:10, flat 09:55, pressure 2100 -> 2110 psi, ATP pH 3.6 ...>.
 Please ingest, compare with the reference, fill the log and STATUS.md, commit, and send me the outcome message.
 ```
@@ -792,7 +840,7 @@ Open a pull request for this branch into main, with a short summary of what chan
 - run the instrument or touch the parts. You do all bench work;
 - recommend a step that is DEFER or BLOCK;
 - approve a ruling or make a decision for you;
-- edit, move or delete anything in `data/raw/`;
+- edit, move, delete or overwrite anything in `data/raw/`;
 - type numbers read off a screenshot into `data/processed/`;
 - send an email or message without your explicit OK;
 - order, buy or contact anyone for you;
@@ -874,18 +922,35 @@ Each export needs a label (`--step run01`, `--step reference` ...). Tell Claude 
 It is the hand-entry sheet (or another file with a `step` column). Claude runs ingest again without
 `--step`.
 
-**The ingest tool warns that injection numbers repeat**
+**The ingest tool warns "injection numbers repeat or are missing"**
 Empower's injection number can count per vial. When numbers repeat within a step, the tool renumbers the
-injections 1, 2, 3 ... in file order, and takes file order as the order you injected. Check that it is.
+injections 1, 2, 3 ... It orders them by Date Acquired when every row of the step has a readable date
+and time, else by Injection Id when every row has a number there, else in file order. The warning says
+which order it used, and whether that differs from the file order ("the export is sorted another way,
+e.g. by vial"). Only with file order does it ask you to check the order against the run log, or to
+export Injection Id or Date Acquired.
 
 **The ingest tool warns that injections were "built from several rows"**
-The export has no Peak Name column, and several rows share a sample name and injection number, so they
+The rows have no peak names, and several of them share a sample name and injection number, so they
 look like one injection. Export Injection Id, Sample Set Name or Date Acquired too, or export each
 condition as its own file (section 6.1).
 
-**A decimal comma was reported**
-The ingest tool refuses a file with decimal commas (0,187); it never guesses the number. Export with
-decimal points (1.32).
+**The ingest tool says "this file uses a decimal comma"**
+The ingest tool refuses the whole file if any number has a decimal comma (1,62 or 0,187); it never
+guesses the number. Export it again with decimal points (1.62) and send it again.
+
+**The ingest tool warns "taken as a blank"**
+A sample name has both "ATP" and "water", "blank" or "blk", so it counts as a blank. If it is an ATP
+injection, tell Claude: it ingests again with `--type TEXT=atp`. Use the naming rule in section 6.1,
+step 5, for the next run.
+
+**A step shows "only blank rows"**
+Every row of that step was taken as a blank, so it has no verdict. This is usually the naming problem
+above. Tell Claude which samples are ATP.
+
+**The ingest tool says "--pressure is the pressure of one run, but this file has several steps"**
+`--pressure` is for an export that holds one run. Claude ingests each run's export on its own with
+`--pressure`. In the hand-entry sheet, each step's pressure goes in its `pressure_psi` column.
 
 **The 2026-12-12 conditions show "not checked: replicates (1 of 3 ATP injections)"**
 Protocol 04 needs at least 3 ATP injections per step, so these steps can't PASS: they are INCOMPLETE, or
@@ -906,8 +971,9 @@ that the session has only this repository, and that `python3` works there. Then 
 PR, and don't merge it if it isn't what you stated.
 
 **I got a confirmation prompt I didn't expect**
-Read its reason. Approve only if you stated that decision, with its source, in this conversation, or said
-"send it". Otherwise decline and ask Claude what it was doing.
+Read its reason (section 2.4). Approve only if you stated that decision, with its source, in this
+conversation, said "send it", or asked for exactly that action. Decline a data/raw "can't tell" prompt
+unless you know the command only adds new files. Otherwise decline and ask Claude what it was doing.
 
 **`STATUS.md` is wrong**
 Tell Claude what's true, or edit it yourself (section 9.5). It's your file as much as Claude's.
@@ -937,7 +1003,7 @@ or tell Claude afterwards, because it writes to `data/processed/` and the ledger
 | **D1–D11** | The open decisions in `docs/decisions.md` |
 | **DEFER** | Pre-run check verdict: allowed only after a named ruling is approved. Only you approve it |
 | **Flow injection** | ATP is injected into water flowing straight to the UV detector, with no column |
-| **Guard hook** | `.claude/hooks/guard.py`: blocks edits in `data/raw/`; asks you before rulings, safety-doc edits and sending |
+| **Guard hook** | `.claude/hooks/guard.py`: blocks edits, moves, deletes and overwrites in `data/raw/`, and `git clean` while uploads aren't committed; asks you when it can't tell whether a command overwrites a `data/raw/` file, and before rulings or safety-doc edits, sending, calendar events, sharing and orders (section 2.4) |
 | **Hard rule** | A limit in `docs/compatibility-and-safety.md` or protocol 03 that the pre-run check enforces |
 | **Inbox** | `python -m analysis.inbox`: raw files not yet in the ledger, and ledger rows still open |
 | **Ingest** | `python -m analysis.ingest`: turns an Empower export into a tidy CSV |

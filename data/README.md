@@ -5,8 +5,10 @@
 - **Never edit or delete a file here.** Adding new files is fine.
 - Name files `YYYY-MM-DD_<protocol>_<description>.<ext>`, e.g.
   `2026-12-15_04-verification_run01_peaks.csv`.
-- For Claude, a guard hook (`.claude/hooks/guard.py`) enforces this. It denies edits, moves and
-  deletes in `raw/`, and allows saving a new file.
+- For Claude, a guard hook (`.claude/hooks/guard.py`) enforces this. It denies edits, moves, deletes and
+  overwrites in `raw/` (also by `cp`, `unzip`, `tar` or `rsync` onto an existing name), and allows saving
+  new files. When it can't tell whether a command overwrites a file here, it asks you
+  ([`../docs/MANUAL.md`](../docs/MANUAL.md), section 2.4).
 
 ## `ledger.csv` and the inbox
 
@@ -40,10 +42,11 @@ To set a status by hand:
 - ATP tests (protocol 04): build them with
   `python -m analysis.ingest data/raw/FILE.csv --step LABEL [--pressure PSI] [--run-log LOG]`. This also
   updates the ledger. Columns are listed in protocol 04. `--pressure` is the run log's "Pressure at start",
-  for a file that holds one run.
+  for a file that holds one run. `--type TEXT=atp` (or `TEXT=blank`) sets the sample type of rows whose
+  sample name contains TEXT, when a name breaks the naming rule (protocol 04, Sample names).
 - The hand-entry sheet (`experiments/next-run/atp_results.csv`, filled) is saved as
-  `raw/YYYY-MM-DD_04_<description>_hand-entry.csv` and ingested **without** `--step` or `--pressure`: it
-  carries its own step labels and `pressure_psi` column.
+  `raw/YYYY-MM-DD_04_<description>_hand-entry.csv` and ingested **without** `--step`, `--pressure` or
+  `--type`: it carries its own `step`, `sample_type` and `pressure_psi` columns.
 - Coupon screens (protocol 02, parked): columns are listed in protocol 02.
 
 ## Screenshots are not data

@@ -9,13 +9,18 @@ import pytest
 from analysis import atp_recovery
 from analysis.atp_recovery import TIDY_COLUMNS
 from analysis.ingest import (
-    OWN_STEPS_MSG, SCREENSHOT_MSG, IngestError, _infer_type, ingest, main, map_headers,
-    read_table, tidy,
+    OWN_STEPS_MSG, OWN_TYPES_MSG, SCREENSHOT_MSG, IngestError, _date_order, _infer_type,
+    _parse_acquired, ingest, main, map_headers, read_table, tidy,
 )
 from analysis.ledger import read_ledger
 
-FIXTURE = Path(__file__).parent / "fixtures" / "SYNTHETIC_empower_peak_table.csv"
+FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURE = FIXTURES / "SYNTHETIC_empower_peak_table.csv"
 RAW_REL = "data/raw/SYNTHETIC_empower_peak_table.csv"
+# the verifier's realistic 12-12 export: condition C is named "... ATP after overnight water"
+ABC = FIXTURES / "SYNTHETIC_empower_conditions_ABC.csv"
+# the run01 export sorted by vial: the post-ATP blank (11:03:09) is the first row
+VIAL_SORTED = FIXTURES / "SYNTHETIC_empower_run01_vial_sorted.csv"
 
 
 @pytest.fixture
@@ -99,10 +104,13 @@ def test_ingest_fixture(root):
     assert list(t.columns) == TIDY_COLUMNS
     assert t["step"].tolist() == ["run01"] * 5
     assert t["sample_type"].tolist() == ["blank", "atp", "atp", "atp", "blank"]
-    # Empower Inj counts per vial (1, 1, 2, 3, 1): renumbered in file order, with a warning
+    # Empower Inj counts per vial (1, 1, 2, 3, 1): renumbered in file order, with a warning.
+    # The fixture has neither Date Acquired nor Injection Id, so the advice names both (T3).
     assert t["injection"].tolist() == [1, 2, 3, 4, 5]
-    assert any("renumbered" in w and "file order as acquisition order" in w
-               for w in result.warnings)
+    (w,) = [w for w in result.warnings if "renumbered" in w]
+    assert "renumbered 1..n in file order, taken as acquisition order" in w
+    assert w.endswith("Check the order against the run log, or export Injection Id or "
+                      "Date Acquired.")
     assert t.loc[0, "area"] == 0  # exported blank with no integrated peak (I9)
     assert t["area"].tolist()[1:] == pytest.approx([1234567.8, 1229876.5, 1216234.0, 3456.0])
     # injection 4 has two peak rows: area summed, height max, tailing etc. from the larger peak
@@ -604,16 +612,289 @@ def test_walk3_text_matching_nothing_warns_and_counts_are_printed(root, capsys):
                  "--root", str(root)]) == 0
     out = capsys.readouterr().out
     assert "--step trace C=2026-12-12_C matched no rows" in out
-    assert "sample name, sample set and date acquired" in out
+    assert "sample name, sample set, date acquired and Injection Id" in out
     assert "2026-12-12_A: 1 ATP, 0 blank" in out and "2026-12-12_B: 1 ATP, 0 blank" in out
 
 
-def test_renumbering_is_checked_against_injection_id(tmp_path):
+def test_t3_renumbering_follows_injection_id(tmp_path):
     head = "Sample Name,Injection Id,Inj,Area\n"
     ok = head + "Blank,3101,1,\nATP,3102,1,100\nATP,3103,2,101\nATP,3104,3,99\nBlank,3105,2,0\n"
     t, warnings = _tidy_text(tmp_path, ok, step="run01")
     assert t["injection"].tolist() == [1, 2, 3, 4, 5]
-    assert any("renumbered" in w and "Injection Id order agrees" in w for w in warnings)
-    bad = head + "Blank,3105,2,0\nATP,3102,1,100\nATP,3103,2,101\nATP,3104,3,99\nBlank,3101,1,\n"
-    _, warnings = _tidy_text(tmp_path, bad, step="run01", name="SYNTHETIC_y.csv")
-    assert any("Injection Id order DIFFERS" in w for w in warnings)
+    (w,) = [w for w in warnings if "renumbered" in w]
+    assert w.endswith("renumbered 1..n in Injection Id order. This is also the file order.")
+    # sorted by vial: the post-ATP blank (Id 3105) comes first in the file
+    bad = head + "Blank,3105,2,40\nATP,3102,1,100\nATP,3103,2,101\nATP,3104,3,99\nBlank,3101,1,\n"
+    t, warnings = _tidy_text(tmp_path, bad, step="run01", name="SYNTHETIC_y.csv")
+    assert t["area"].tolist() == pytest.approx([0, 100, 101, 99, 40])
+    assert t["injection"].tolist() == [1, 2, 3, 4, 5]
+    (w,) = [w for w in warnings if "renumbered" in w]
+    assert "renumbered 1..n in Injection Id order. This differs from the file order" in w
+    assert "export Injection Id" not in w
+
+
+# --- round 2: T1 --type, T2 blank-only steps, T3 Date Acquired order ------------------------
+
+ABC_STEPS = ["ATP_1212_NaOH=2026-12-12_A", "SDScit=2026-12-12_B", "overnight=2026-12-12_C"]
+ABC_OUT = "data/processed/SYNTHETIC_empower_conditions_ABC.csv"
+
+
+def _raw(root, fixture):
+    shutil.copy(fixture, root / "data" / "raw" / fixture.name)
+    return f"data/raw/{fixture.name}"
+
+
+def _step_args(steps):
+    return [arg for s in steps for arg in ("--step", s)]
+
+
+def test_t1_verifier_repro_i5_warning_names_the_type_option(root, capsys):
+    # "NEW medium": condition C is an ATP injection named "... after overnight water"
+    raw = _raw(root, ABC)
+    result = ingest(raw, step=ABC_STEPS, root=root, ledger=False)
+    assert result.table.set_index("step").loc["2026-12-12_C", "sample_type"] == "blank"
+    (w,) = [w for w in result.warnings if "taken as a blank" in w]
+    assert w == ("Cond C ATP after overnight water (data row 3): the name has both 'atp' and "
+                 "blank/water/blk; taken as a blank. If it is an ATP injection, ingest again "
+                 "with --type 'TEXT=atp' (TEXT: part of the sample name, e.g. "
+                 "--type 'Cond C ATP after overnight water=atp').")
+    assert "sample_type column" not in w and "rename" not in w
+    # T2: atp_recovery says the step has only blank rows, not "no ATP areas yet"
+    ref = _ref_csv(root, area=241_000, tailing=1.10)
+    assert atp_recovery.main([ref, ABC_OUT, "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert ("2026-12-12_C: only blank rows (check the sample names, or ingest with "
+            "--type TEXT=atp).") in out
+    assert "no ATP areas yet" not in out
+
+
+def test_t1_type_option_makes_condition_c_an_atp_injection(root, capsys):
+    raw = _raw(root, ABC)
+    assert main([raw, *_step_args(ABC_STEPS), "--type", "overnight=atp", "--no-ledger",
+                 "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "taken as a blank" not in out and "matched no rows" not in out
+    assert "2026-12-12_C: 1 ATP, 0 blank" in out
+    t = pd.read_csv(root / ABC_OUT).set_index("step")
+    assert t.loc["2026-12-12_C", "sample_type"] == "atp"
+    assert t.loc["2026-12-12_C", "area"] == pytest.approx(181_770)  # 131,060 + unnamed 50,710
+    assert t.loc["2026-12-12_C", "peaks_in_window"] == 2
+    ref = _ref_csv(root, area=241_000, tailing=1.10)
+    assert atp_recovery.main([ref, ABC_OUT, "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "2026-12-12_C: FAIL — recovery 75 % (min 95)" in out
+    assert "only blank rows" not in out
+
+
+def test_t1_type_matches_the_sample_name_only_ignoring_case(root):
+    raw = _raw(root, ABC)
+    t = ingest(raw, step=ABC_STEPS, types=["OVERNIGHT=ATP"], root=root, ledger=False).table
+    assert t.set_index("step").loc["2026-12-12_C", "sample_type"] == "atp"
+    # the sample set (ATP_1212_overnight) is not searched
+    result = ingest(raw, step=ABC_STEPS, types=["1212_overnight=atp"], root=root, ledger=False)
+    assert result.table.set_index("step").loc["2026-12-12_C", "sample_type"] == "blank"
+    assert ("--type 1212_overnight=atp matched no rows (TEXT is matched, ignoring case, in the "
+            "sample name only)") in result.warnings
+
+
+def test_t1_row_matching_both_types_is_an_error(root, capsys):
+    raw = _raw(root, ABC)
+    rc = main([raw, *_step_args(ABC_STEPS), "--type", "overnight=atp", "--type", "water=blank",
+               "--no-ledger", "--root", str(root)])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "Traceback" not in err
+    assert ("a row matches --type TEXTs of both types: Cond C ATP after overnight water "
+            "(data row 3) matches 'overnight'=atp, 'water'=blank") in err
+    assert not (root / ABC_OUT).exists()
+    # two TEXTs of the same type are fine
+    t = ingest(raw, step=ABC_STEPS, types=["overnight=atp", "cond c=atp"], root=root,
+               ledger=False).table
+    assert t.set_index("step").loc["2026-12-12_C", "sample_type"] == "atp"
+
+
+@pytest.mark.parametrize("value", ["overnight=standard", "overnight", "=atp", " =blank"])
+def test_t1_bad_type_values(tmp_path, value):
+    with pytest.raises(IngestError, match="use TEXT=atp or TEXT=blank"):
+        _tidy_text(tmp_path, "Sample Name,Inj,Area\nATP,1,5\n", step="s", types=[value])
+
+
+def test_t1_hand_sheet_with_sample_types_refuses_type(root, capsys):
+    raw = _filled_hand_sheet(root)
+    assert main([raw, "--type", "overnight=atp", "--root", str(root)]) == 2
+    err = capsys.readouterr().err
+    assert OWN_TYPES_MSG in err and "carries its own sample types" in err
+    assert not (root / "data" / "ledger.csv").exists()
+
+
+def test_t1_tidy_file_without_sample_types_accepts_type(tmp_path):
+    text = "Step,Sample Name,Inj,Area\nrun01,ATP in water,1,100\nrun01,Blank,2,0\n"
+    t, _ = _tidy_text(tmp_path, text)
+    assert t["sample_type"].tolist() == ["blank", "blank"]
+    t, warnings = _tidy_text(tmp_path, text, types=["ATP in water=atp"], name="SYNTHETIC_z.csv")
+    assert t["sample_type"].tolist() == ["atp", "blank"]
+    assert not any("taken as a blank" in w for w in warnings)
+
+
+def test_t1_type_blank_and_override_of_a_sample_type_column(tmp_path):
+    text = ("Sample Name,Sample Type,Inj,Area\nRinse 1,Unknown,1,\nATP std,Unknown,2,5\n"
+            "Std mix,Blank,3,7\n")
+    t, warnings = _tidy_text(tmp_path, text, step="s", types=["rinse=blank", "std mix=atp"])
+    assert t["sample_type"].tolist() == ["blank", "atp", "atp"]
+    assert t["area"].tolist() == pytest.approx([0, 5, 7])  # an exported blank with no peak: 0
+    assert ("Std mix (data row 3): --type std mix=atp overrides the file's sample type "
+            "'Blank'") in warnings
+    assert not any("'Unknown'" in w and "overrides" in w for w in warnings)
+
+
+def test_t1_cli_help_names_the_type_option(capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["--help"])
+    assert exc.value.code == 0
+    out = capsys.readouterr().out
+    assert "--type TEXT=atp|blank" in out and "--type 'overnight=atp'" in out
+    assert "Date Acquired order" in out
+
+
+def test_t3_verifier_repro_vial_sorted_export_is_put_in_date_acquired_order(root, capsys):
+    # "NEW low": sorted by vial, the post-ATP ghost blank was injection 1 and its FAIL was hidden
+    raw = _raw(root, VIAL_SORTED)
+    assert main([raw, "--step", "run01", "--no-ledger", "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert ("warning: run01: injection numbers repeat or are missing (e.g. Empower 'Inj' counts "
+            "per vial); renumbered 1..n in Date Acquired order. This differs from the file order "
+            "(the export is sorted another way, e.g. by vial).") in out
+    assert "export Injection Id" not in out
+    processed = "data/processed/SYNTHETIC_empower_run01_vial_sorted.csv"
+    t = pd.read_csv(root / processed)
+    assert t["sample_type"].tolist() == ["atp", "atp", "atp", "blank"]
+    assert t["injection"].tolist() == [1, 2, 3, 4]
+    assert t["area"].tolist() == pytest.approx([168_240, 158_739, 171_502, 6_352])
+    ref = _ref_csv(root, area=170_000, tailing=1.6)
+    atp_recovery.main([ref, processed, "--loq", "1000", "--root", str(root)])
+    line = capsys.readouterr().out.split("\n\n")[1]
+    assert line.startswith("run01: FAIL — recovery 98 %")
+    assert "failed: blank, split_peak" in line  # the blank is judged again
+
+
+def test_t3_export_in_acquisition_order_says_so(tmp_path):
+    lines = VIAL_SORTED.read_text().splitlines()
+    text = "\n".join([lines[0], *lines[2:], lines[1]]) + "\n"
+    t, warnings = _tidy_text(tmp_path, text, step="run01")
+    assert t["sample_type"].tolist() == ["atp", "atp", "atp", "blank"]
+    (w,) = [w for w in warnings if "renumbered" in w]
+    assert w.endswith("renumbered 1..n in Date Acquired order. This is also the file order.")
+
+
+def test_t3_date_acquired_first_then_injection_id_then_file_order(tmp_path):
+    head = "Sample Name,Injection Id,Inj,Area,Date Acquired\n"
+    # Date Acquired wins over Injection Id
+    text = head + ("Blank,1000,2,40,12/15/2026 11:03:09 AM EST\n"
+                   "ATP,1001,1,100,12/15/2026 10:41:02 AM EST\n"
+                   "ATP,1002,2,101,12/15/2026 10:48:25 AM EST\n")
+    t, warnings = _tidy_text(tmp_path, text, step="run01")
+    assert t["area"].tolist() == pytest.approx([100, 101, 40])
+    assert any("in Date Acquired order. This differs from the file order" in w for w in warnings)
+    # a date with no time: Injection Id is used, and the warning says why
+    text = head + ("Blank,3105,2,40,12/15/2026\nATP,3101,1,100,12/15/2026\n"
+                   "ATP,3102,2,101,12/15/2026\n")
+    t, warnings = _tidy_text(tmp_path, text, step="run01", name="SYNTHETIC_y.csv")
+    assert t["area"].tolist() == pytest.approx([100, 101, 40])
+    (w,) = [w for w in warnings if "renumbered" in w]
+    assert ("renumbered 1..n in Injection Id order (Date Acquired is empty or not a date and "
+            "time for some injections). This differs from the file order") in w
+    # neither usable: file order, the reasons, and no advice to export columns already there
+    text = head + "Blank,,2,40,\nATP,,1,100,\nATP,,2,101,\n"
+    t, warnings = _tidy_text(tmp_path, text, step="run01", name="SYNTHETIC_z.csv")
+    assert t["area"].tolist() == pytest.approx([40, 100, 101])
+    (w,) = [w for w in warnings if "renumbered" in w]
+    assert w.endswith("renumbered 1..n in file order, taken as acquisition order (Date Acquired "
+                      "is empty or not a date and time for some injections; Injection Id is "
+                      "empty, not a number or repeated for some injections). Check the order "
+                      "against the run log.")
+
+
+def test_t3_day_month_order_is_never_guessed(tmp_path):
+    head = "Sample Name,Inj,Area,Date Acquired\n"
+    # same day: month-first and day-first give the same order, so it is used
+    same_day = head + ("Blank,2,40,10/02/2026 2:30:36 PM EDT\nATP,1,100,10/02/2026 2:08:31 PM EDT\n"
+                       "ATP,2,101,10/02/2026 2:15:52 PM EDT\n")
+    t, warnings = _tidy_text(tmp_path, same_day, step="reference")
+    assert t["area"].tolist() == pytest.approx([100, 101, 40])
+    # 01/02 vs 02/01: the two readings give different orders, so file order is kept
+    text = head + ("Blank,2,40,01/02/2026 10:00\nATP,1,100,02/01/2026 09:00\n"
+                   "ATP,2,101,02/01/2026 09:30\n")
+    t, warnings = _tidy_text(tmp_path, text, step="run01", name="SYNTHETIC_y.csv")
+    assert t["area"].tolist() == pytest.approx([40, 100, 101])
+    (w,) = [w for w in warnings if "renumbered" in w]
+    assert "in file order" in w and "both day-first and month-first" in w
+
+
+def test_t3_unique_injection_numbers_are_kept_whatever_the_dates(tmp_path):
+    text = ("Sample Name,Inj,Area,Date Acquired\n"
+            "Blank,5,40,12/15/2026 09:00\nATP,1,100,12/15/2026 10:00\nATP,2,101,12/15/2026 11:00\n")
+    t, warnings = _tidy_text(tmp_path, text, step="run01")
+    assert t["injection"].tolist() == [1, 2, 5]
+    assert not any("renumbered" in w for w in warnings)
+
+
+@pytest.mark.parametrize("text, orders, when, zone", [
+    ("12/15/2026 11:03:09 AM EST", {"month-first"}, (2026, 12, 15, 11, 3, 9), "EST"),
+    ("12/15/2026 11:03:09 pm", {"month-first"}, (2026, 12, 15, 23, 3, 9), ""),
+    ("10/02/2026 2:01:10 PM EDT", {"month-first", "day-first"}, None, "EDT"),
+    ("2026-12-12T14:05:00Z", {"year-first"}, (2026, 12, 12, 14, 5, 0), "Z"),
+    ("2026-12-15 10:41:02 +01:00", {"year-first"}, (2026, 12, 15, 10, 41, 2), "+01:00"),
+    ("12-Dec-2026 14:05:22", {"month name"}, (2026, 12, 12, 14, 5, 22), ""),
+    ("15.12.2026 10:41", {"day-first"}, (2026, 12, 15, 10, 41, 0), ""),
+    ("12/15/2026", set(), None, None),
+    ("", set(), None, None),
+    ("n/a", set(), None, None),
+])
+def test_t3_parse_date_acquired(text, orders, when, zone):
+    found, tz = _parse_acquired(text)
+    assert set(found) == orders
+    if when:
+        (value,) = set(found.values())
+        assert value.timetuple()[:6] == when
+    if zone is not None:
+        assert tz == zone
+
+
+def test_t3_date_order_refusals():
+    assert _date_order(["12/15/2026 10:41 EST", "12/15/2026 10:48 EDT"])[1] == (
+        "Date Acquired has more than one time zone")
+    assert _date_order(["12/15/2026 10:41", "12/15/2026 10:41"])[1] == (
+        "Date Acquired repeats within the step")
+    assert _date_order(["12/15/2026 10:41", "2026-12-15 10:48"])[1] == (
+        "Date Acquired is written in more than one format")
+    assert _date_order(["12/15/2026 10:48", "12/15/2026 10:41"]) == ([1, 0], "")
+
+
+# --- round-3 fixes --------------------------------------------------------------------------
+
+def test_step_text_matches_injection_id(root, capsys):
+    """A/B/C share sample name and set; only the Injection Id tells them apart."""
+    text = ("Sample Set Name,Sample Name,Injection Id,Inj,Area\n"
+            "ATP_1212,ATP std,1101,1,152880\n"
+            "ATP_1212,ATP std,1102,1,97410\n"
+            "ATP_1212,ATP std,1103,1,181770\n")
+    _write(root / "data/raw/SYNTHETIC_abc_id.csv", text)
+    assert main(["data/raw/SYNTHETIC_abc_id.csv", "--step", "1101=2026-12-12_A",
+                 "--step", "1102=2026-12-12_B", "--step", "1103=2026-12-12_C",
+                 "--no-ledger", "--root", str(root)]) == 0
+    out = pd.read_csv(root / "data/processed/SYNTHETIC_abc_id.csv")
+    areas = dict(zip(out["step"], out["area"]))
+    assert areas == {"2026-12-12_A": 152880, "2026-12-12_B": 97410, "2026-12-12_C": 181770}
+
+
+def test_unknown_sample_type_keeps_the_type_hint(root, capsys):
+    """Empower's 'Unknown' sample type falls back to the name; the --type hint must survive."""
+    text = ("Sample Name,Sample Type,Inj,Area\n"
+            "Cond A ATP,Unknown,1,152880\n"
+            "Cond C ATP after overnight water,Unknown,2,181770\n")
+    _write(root / "data/raw/SYNTHETIC_stype.csv", text)
+    assert main(["data/raw/SYNTHETIC_stype.csv", "--step", "run", "--no-ledger",
+                 "--root", str(root)]) == 0
+    out = capsys.readouterr().out
+    assert "sample type 'Unknown' is not atp/blank" in out
+    assert "--type 'TEXT=atp'" in out and "Cond C ATP after overnight water" in out

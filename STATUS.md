@@ -25,16 +25,20 @@ There are two routes for the PEEK parts (decision D4), and neither can start yet
 
 ## Next action (yours)
 
-**Run 01: data recovery and ATP baseline.** Follow [`experiments/next-run/README.md`](experiments/next-run/README.md).
-- Only water and ATP go through the instrument; the precheck says PASS.
-- About 30 min at the Empower PC, plus about 1.5 h at the instrument.
+1. **Merge the rebuild branch `claude/funny-ride-0n70uc` into `main`** (ask Claude to open the PR). Until it is
+   merged, a session started from `main` doesn't see this file, the tools or the guard hook
+   ([`docs/MANUAL.md`](docs/MANUAL.md), section 0). If you are reading this on `main`, this step is done:
+   start at 2. (Claude: drop this item in the first session after the merge.)
+2. **Run 01: data recovery and ATP baseline.** Follow [`experiments/next-run/README.md`](experiments/next-run/README.md).
+   - Only water and ATP go through the instrument; the precheck says PASS.
+   - About 30 min at the Empower PC, plus about 1.5 h at the instrument.
 
 At the same time, at your desk:
-1. **D1, D2:** review the Waters email (a Gmail draft; text in [`docs/waters-questions.md`](docs/waters-questions.md))
-   and send it.
-2. **D6:** order the new 0.010 in ID PEEK tubing (two pieces suggested). Tell Claude which needle and loop are
-   fitted.
-3. **D3:** find the pre-coating ATP reference in Empower. This is Run 01, part A.
+- **D1, D2:** review the Waters email (a Gmail draft; text in [`docs/waters-questions.md`](docs/waters-questions.md))
+  and send it.
+- **D6:** order the new 0.010 in ID PEEK tubing (two pieces suggested). Tell Claude which needle and loop are
+  fitted.
+- **D3:** find the pre-coating ATP reference in Empower. This is Run 01, part A.
 
 ## Flow-path state
 
@@ -54,6 +58,7 @@ At the same time, at your desk:
 | New 0.010 in PEEK tubing | Not ordered | D6, so protocol 06, so the bench strip | When ordered, note the expected date here |
 | Pre-coating ATP reference | Not located | D3, so every ATP verdict | Run 01, part A. If it can't be found, the options are under D3 |
 | Your answers on D5 (LOQ, pressure, RSD rule, "change") | — | Complete ATP verdicts | After Run 01 |
+| Your OK to mark the "pH 3 / 3 M NaCl candidate" bullet in `docs/compatibility-and-safety.md` as bench only (protocol 05 B4) | 2026-12-13 | Nothing (precheck already BLOCKs it in-system); keeps the safety doc consistent | Guarded file: Claude edits it only on your OK |
 
 ## Critical path
 
@@ -104,3 +109,5 @@ part A).
   - a guard hook for Claude
   - the manual (`docs/MANUAL.md`)
   - the Run 01 packet
+  - two review rounds (code, safety, a cold-start walkthrough of the manual); 722 tests pass
+  - the Waters questions saved as a Gmail draft (no recipient, not sent)

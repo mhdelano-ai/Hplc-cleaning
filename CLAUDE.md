@@ -9,7 +9,8 @@ bench work. How the user works with this repo: `docs/MANUAL.md`.
 
 1. Read `STATUS.md` (state, next action, waiting on), then the open items in `docs/decisions.md`.
 2. If the user names a branch (their uploads or log edits), fetch it and merge it into your `claude/` branch.
-3. Run `python -m analysis.inbox`. A NEW raw file is unhandled work.
+3. Run `python -m analysis.inbox`. A NEW raw file is unhandled work. A "run log does not exist (moved?)"
+   warning: re-mark those rows with the `--run-log <new path>` command it prints.
 4. If the user's message doesn't say what they want, reply in three lines: where things stand, the next
    action, decisions waiting.
 
@@ -56,13 +57,15 @@ Background: `README.md`, `docs/background.md` (hypotheses, literature), `docs/co
    - `--step reference` for the pre-coating reference. `--pressure` is the run log's "Pressure at start",
      for a file that holds one run.
    - Several conditions in one export: repeat `--step TEXT=LABEL`. TEXT is matched (case-insensitive
-     substring) in sample name, sample set and date acquired. Always show the user the per-step ATP and
-     blank counts ingest prints; show the parsed table if the export format is new.
+     substring) in sample name, sample set, date acquired and Injection Id. Always show the user the
+     per-step ATP and blank counts ingest prints; show the parsed table if the export format is new.
+   - A name with "blank", "water" or "blk" counts as a blank. If an ATP sample was taken as a blank (ingest
+     warns), or the user names a misnamed sample, add `--type TEXT=atp` (or `TEXT=blank`; sample name only).
    - `--peak ATP` only when the export names the ATP peak and also integrates a separately named
      system/solvent peak. Otherwise leave it off: every integrated peak counts.
    - Hand-entry sheet: save the user's filled `atp_results.csv` as
-     `data/raw/YYYY-MM-DD_04_<desc>_hand-entry.csv` and ingest it **without** `--step` or `--pressure` (it
-     carries its own step and pressure_psi columns).
+     `data/raw/YYYY-MM-DD_04_<desc>_hand-entry.csv` and ingest it **without** `--step`, `--pressure` or
+     `--type` (it carries its own step, sample_type and pressure_psi columns).
 4. Run `python -m analysis.atp_recovery data/processed/<reference>.csv data/processed/<run>.csv` (several files
    are joined). Add `--loq AREA` and `--ref-pressure PSI` once D5 is decided.
 5. Fill the run log's Processed files, Analysis and Outcome fields. After Run 01: move
@@ -99,7 +102,8 @@ Background: `README.md`, `docs/background.md` (hypotheses, literature), `docs/co
 - Cite chemistry sources in `literature/references.md`. Mark unverified limits and numbers as UNVERIFIED.
   Say so when you add chemistry to a protocol.
 - Email: drafts only. Never send without the user's explicit OK in the conversation (the hook asks).
-- Never order, buy or contact anyone on the user's behalf.
+- Never order, buy or contact anyone on the user's behalf: no orders, calendar invites or file sharing (the
+  hook asks).
 
 ## Other commands
 

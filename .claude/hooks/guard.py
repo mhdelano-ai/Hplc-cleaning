@@ -19,6 +19,13 @@ the call to the normal permission rules.
   ask   Bash whose data/raw target the hook can't resolve ($var, `cmd`, an
         archive it can't list), and git reset --hard, checkout / switch -f and
         stash while data/raw has files that are not committed.
+  ask   cp / rsync / install into data/raw (or, copying recursively, into a
+        folder that holds it) from a source the hook can't list: a $var, $( )
+        or backtick substitution; or a glob or folder that isn't there yet, or
+        that an earlier command in the same call changes (unzip -d tmp && cp
+        tmp/* data/raw/). For a glob or folder it asks only if an existing
+        data/raw name could be hit. mv into data/raw is denied, as above.
+        Copying existing new files with no name clash passes.
   ask   Edit / MultiEdit / Write on docs/rulings.csv or
         docs/compatibility-and-safety.md (Bash writes to them ask too).
   ask   MCP tools that send: names ending in __send_message, __send_email,
@@ -258,8 +265,12 @@ _SPECIAL = _PUNCT + "`"
 # backslash escapes are literal; double quotes still run $( ) and backticks.
 _SQ = dict((c, chr(0xE000 + i)) for i, c in enumerate(_SPECIAL))
 _DQ = dict((c, chr(0xE100 + i)) for i, c in enumerate(_SPECIAL))
+# The body of an unquoted $( ) or backtick substitution: everything that would end
+# or split a word is hidden, so the substitution stays one word (cp $(ls x) dest).
+_SUB = dict((c, chr(0xE200 + i)) for i, c in enumerate(_SPECIAL + " \t\r'\"" + chr(92)))
+_SUB_TABLE = dict((ord(c), s) for c, s in _SUB.items())
 _UNMAP = {}
-for _c, _s in list(_SQ.items()) + list(_DQ.items()):
+for _c, _s in list(_SQ.items()) + list(_DQ.items()) + list(_SUB.items()):
     _UNMAP[ord(_s)] = _c
 _DQ_SUBST = ("$" + _DQ["("], _DQ["`"])
 
@@ -300,9 +311,67 @@ def _split_heredocs(text: str) -> Tuple[str, List[Tuple[str, str]]]:
     return "\n".join(kept), bodies
 
 
+_BQ_UNESCAPE_RE = re.compile(r"\\([$`\\])")
+
+
+def _backtick_end(cmd: str, i: int) -> int:
+    """Index of the backtick that closes the one at i, or -1."""
+    j, n = i + 1, len(cmd)
+    while j < n:
+        if cmd[j] == "\\":
+            j += 2
+            continue
+        if cmd[j] == "`":
+            return j
+        j += 1
+    return -1
+
+
+def _subst_end(cmd: str, i: int) -> int:
+    """Index of the ")" that closes the "(" at i (a $( ) substitution), or -1.
+    Skips quoted text, escapes and nested backticks."""
+    depth, j, n = 0, i, len(cmd)
+    while j < n:
+        c = cmd[j]
+        if c == "\\":
+            j += 2
+            continue
+        if c == "'":
+            k = cmd.find("'", j + 1)
+            if k < 0:
+                return -1
+            j = k + 1
+            continue
+        if c == '"':
+            k = j + 1
+            while k < n and cmd[k] != '"':
+                k += 2 if cmd[k] == "\\" else 1
+            if k >= n:
+                return -1
+            j = k + 1
+            continue
+        if c == "`":
+            k = _backtick_end(cmd, j)
+            if k < 0:
+                return -1
+            j = k + 1
+            continue
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return j
+        j += 1
+    return -1
+
+
 def _prepare(cmd: str) -> str:
-    """Hide quoted/escaped punctuation, drop comments and line continuations,
-    and turn unquoted backticks into command separators."""
+    """Hide quoted/escaped punctuation, drop comments and line continuations.
+
+    An unquoted $( ) or backtick substitution stays one word; its body is
+    scanned as a command of its own (see _Scan._simple). An unterminated
+    backtick is a command separator."""
     out = []
     i, n = 0, len(cmd)
     state = None  # None, "'" or '"'
@@ -310,6 +379,24 @@ def _prepare(cmd: str) -> str:
     while i < n:
         c = cmd[i]
         if state is None:
+            if c == "$" and i + 1 < n and cmd[i + 1] == "(":
+                end = _subst_end(cmd, i + 1)
+                if end > 0:
+                    body = cmd[i + 2:end].translate(_SUB_TABLE)
+                    out.append("$" + _DQ["("] + body + _DQ[")"])
+                    word_start = False
+                    i = end + 1
+                    continue
+            if c == "`":
+                end = _backtick_end(cmd, i)
+                if end > 0:
+                    # Inside backticks, a backslash before $, ` or itself is dropped
+                    # (so `echo \`rm x\`` runs rm).
+                    body = _BQ_UNESCAPE_RE.sub(r"\1", cmd[i + 1:end]).translate(_SUB_TABLE)
+                    out.append(_DQ["`"] + body + _DQ["`"])
+                    word_start = False
+                    i = end + 1
+                    continue
             if c == "\\":
                 if i + 1 < n:
                     nxt = cmd[i + 1]
@@ -1009,6 +1096,9 @@ class _Scan(object):
         # find | xargs: True while the current pipeline carries data/raw paths.
         self.feed_raw = False
         self._git_cache = {}  # type: Dict[Tuple[str, bool], Optional[List[str]]]
+        # Paths the commands seen so far create, change or remove (unzip -d x,
+        # cp ... x, rm x, > x). A later copy from there can't be listed now.
+        self.changed = []  # type: List[str]
 
     # -- findings
 
@@ -1063,6 +1153,24 @@ class _Scan(object):
     def _touches_raw(self, path: str) -> bool:
         return _is_under(path, self.raw) or _is_under(self.raw, path)
 
+    def _note(self, paths: Sequence[str]) -> None:
+        for p in paths:
+            if len(self.changed) < _TREE_LIMIT:
+                self.changed.append(p)
+
+    def _changed_before(self, path: str, start: int) -> bool:
+        """True if a command before this one changes path, or something in or
+        above it. For a glob, the folder above the first wildcard counts."""
+        parts = path.split(os.sep)
+        for k, part in enumerate(parts):
+            if _GLOB_CHARS.search(part):
+                path = os.sep.join(parts[:k]) or os.sep
+                break
+        for c in self.changed[:start]:
+            if _inside(path, c) or _inside(c, path):
+                return True
+        return False
+
     def unresolved(self, verb: str) -> None:
         if self.mentions_raw:
             self._deny(
@@ -1070,7 +1178,8 @@ class _Scan(object):
                 "that mentions data/raw"
             )
 
-    def _unresolved_target(self, path: str, verb: str, token: str) -> None:
+    def _unresolved_target(self, path: str, verb: str, token: str,
+                           detail: Optional[str] = None) -> None:
         """A write target holding $var or `cmd`: ask if it may land in data/raw."""
         cut = len(path)
         for ch in "$`":
@@ -1082,14 +1191,16 @@ class _Scan(object):
             self.mentions_raw and _is_under(self.raw, prefix)
         ):
             shown = token.replace(_FIND_MARK, "{}")
-            self._raw_ask(verb + " to " + shown + ", a path the hook can't resolve")
+            self._raw_ask(detail or (verb + " to " + shown + ", a path the hook can't resolve"))
 
     def destroy(self, token: str, cwd: str, verb: str, recursive: bool = False) -> None:
         if not token:
             return
         if _UNRESOLVED.search(os.path.expandvars(token)):
             self.unresolved(verb)
-        for p in self._candidates(token, cwd):
+        cands = self._candidates(token, cwd)
+        self._note(cands)
+        for p in cands:
             if _is_under(p, self.raw):
                 self._deny(verb + " " + self._rel(p))
             elif recursive and _is_under(self.raw, p):
@@ -1103,7 +1214,9 @@ class _Scan(object):
             return
         if _UNRESOLVED.search(os.path.expandvars(token)):
             self._unresolved_target(_resolve(token, cwd), verb, token)
-        for p in self._candidates(token, cwd):
+        cands = self._candidates(token, cwd)
+        self._note(cands)
+        for p in cands:
             if _is_under(p, self.raw) and _exists(p):
                 self._deny(verb + " overwrites " + self._rel(p))
             for d in self.docs:
@@ -1162,6 +1275,8 @@ class _Scan(object):
                 for s in _DQ_SUBST + (_DQ[")"],):
                     inner = inner.replace(s, "\n")
                 self.run(inner.translate(_UNMAP), cwd, depth + 1)
+        # Changes recorded from here on are this command's own, not earlier ones.
+        start = len(self.changed)
         words = [w.translate(_UNMAP) for w in words]
         for r in redirs:
             self.write(r.translate(_UNMAP), cwd, "redirect >")
@@ -1206,7 +1321,7 @@ class _Scan(object):
             for a in _positionals(args):
                 self.write(a, cwd, verb)
         elif verb in _COPY:
-            self._copy(verb, args, cwd)
+            self._copy(verb, args, cwd, start)
         elif verb in _COMPRESS:
             self._compress(verb, args, cwd)
         elif verb == "dd":
@@ -1262,9 +1377,11 @@ class _Scan(object):
 
     # -- copies and archives
 
-    def _copy(self, verb: str, args: Sequence[str], cwd: str) -> None:
+    def _copy(self, verb: str, args: Sequence[str], cwd: str, start: int = 0) -> None:
         target_dir = None  # type: Optional[str]
         no_clobber = delete = remove_src = False
+        # rsync counts as recursive (-a, -r, -d and --files-from all copy folders).
+        recursive = verb == "rsync"
         pos = []  # type: List[str]
         i, end = 0, False
         while i < len(args):
@@ -1285,9 +1402,14 @@ class _Scan(object):
                     delete = True
                 elif a == "--remove-source-files":
                     remove_src = True
+                elif a in ("--recursive", "--archive"):
+                    recursive = True
                 continue
             if not end and a.startswith("-") and a != "-":
                 body = a[1:]
+                flags = body.split("t", 1)[0] if verb in ("cp", "install", "ln") else body
+                if verb == "cp" and any(ch in flags for ch in "rRa"):
+                    recursive = True
                 if verb in ("cp", "install", "ln") and "t" in body:
                     rest = body[body.index("t") + 1:]
                     if rest:
@@ -1295,7 +1417,8 @@ class _Scan(object):
                     elif i < len(args):
                         target_dir = args[i]
                         i += 1
-                if (verb == "cp" or verb == "rsync") and "n" in body:
+                # Only the flags before -t's folder count (-t/x/Hplc-cleaning/... is no -n).
+                if (verb == "cp" or verb == "rsync") and "n" in flags:
                     no_clobber = True
                 if verb == "install" and body in ("m", "o", "g", "S") and i < len(args):
                     i += 1
@@ -1306,7 +1429,11 @@ class _Scan(object):
         elif len(pos) >= 2:
             dest, sources = pos[-1], pos[:-1]
         else:
+            if len(pos) == 1 and _UNRESOLVED.search(os.path.expandvars(pos[0])):
+                # cp $(...): the substitution may give both the sources and the target.
+                self._unresolved_target(_resolve(pos[0], cwd), verb, pos[0])
             return
+        self._note(self._candidates(dest, cwd))
         if remove_src:
             for s in sources:
                 self.destroy(s, cwd, verb + " --remove-source-files")
@@ -1335,10 +1462,15 @@ class _Scan(object):
             return
         for d in dests:
             for s in sources:
-                self._copy_into(verb, s, d, cwd)
+                self._copy_into(verb, s, d, cwd, recursive, start)
 
-    def _copy_into(self, verb: str, src: str, dest_dir: str, cwd: str) -> None:
-        """Check one copy source going into the folder dest_dir."""
+    def _copy_into(self, verb: str, src: str, dest_dir: str, cwd: str,
+                   recursive: bool = False, start: int = 0) -> None:
+        """Check one copy source going into the folder dest_dir.
+
+        A source the hook can't list (a $var or $( ) substitution, a glob or
+        folder that isn't there yet, or one an earlier command changes) asks
+        when the copy may land on an existing data/raw file."""
         near = self._touches_raw(dest_dir) or any(
             _is_under(d, dest_dir) for d in self.docs
         )
@@ -1347,7 +1479,15 @@ class _Scan(object):
             name = os.path.basename(w.rstrip("/"))
             if _UNRESOLVED.search(os.path.expandvars(w)):
                 target = dest_dir if contents else os.path.join(dest_dir, name)
-                self._unresolved_target(os.path.join(target, "$"), verb, w)
+                detail = (verb + " " + w.replace(_FIND_MARK, "{}") + " into "
+                          + self._rel(dest_dir) + ": a source the hook can't resolve")
+                self._unresolved_target(os.path.join(target, "$"), verb, w, detail)
+                # A recursive copy into a folder that holds data/raw can merge
+                # into it (cp -r x/raw data/).
+                if recursive and not _is_under(dest_dir, self.raw) and _is_under(
+                    self.raw, dest_dir
+                ):
+                    self._raw_ask(detail)
                 continue
             if verb == "rsync" and re.match(r"^[^/]*:", w) and not os.path.exists(
                 _resolve(w, cwd)
@@ -1361,7 +1501,28 @@ class _Scan(object):
                 continue
             if not near:
                 continue
-            for m in self._expand(w, cwd):
+            if name in (".", ".."):
+                contents = True
+            resolved = _resolve(w, cwd)
+            changing = self._changed_before(resolved, start)
+            matches = self._expand(w, cwd)
+            if _GLOB_CHARS.search(w):
+                if changing or not any(os.path.lexists(m) for m in matches):
+                    # The names are not known yet: any existing name the glob fits.
+                    self._unknown_source(verb, w, dest_dir, "*" if contents else name,
+                                         recursive)
+                    continue
+            elif changing or not os.path.lexists(resolved):
+                if contents:
+                    self._unknown_source(verb, w, dest_dir, "*", recursive)
+                else:
+                    # The name is known: only dest_dir/name can be written.
+                    base = os.path.join(dest_dir, name)
+                    self.overwrite(base, verb)
+                    if os.path.isdir(base):
+                        self._unknown_source(verb, w, dest_dir, name, recursive)
+                continue
+            for m in matches:
                 base_name = os.path.basename(m.rstrip("/"))
                 inside = contents or base_name in (".", "..")
                 targets, truncated = _tree_targets(m, dest_dir, inside)
@@ -1369,6 +1530,37 @@ class _Scan(object):
                     self._raw_ask(verb + " " + w + ": too many files for the hook to check")
                 for t in targets:
                     self.overwrite(t, verb)
+
+    def _unknown_source(self, verb: str, word: str, dest_dir: str, pattern: str,
+                        recursive: bool) -> None:
+        """A copy source the hook can't list (it isn't there yet, or an earlier
+        command changes it). Ask if an existing entry of dest_dir that fits
+        pattern is a data/raw file or a folder holding data/raw files (folders
+        only for a recursive copy). Names that fit nothing there can't clash."""
+        shown = word.replace(_FIND_MARK, "{}")
+        reason = (verb + " " + shown + " into " + self._rel(dest_dir) + ": the source "
+                  "isn't there yet or an earlier command changes it, so the hook can't "
+                  "list its files")
+        try:
+            entries = sorted(os.listdir(dest_dir)) if os.path.isdir(dest_dir) else []
+        except OSError:
+            entries = None
+        if entries is None or len(entries) > _TREE_LIMIT:
+            if self._touches_raw(dest_dir):
+                self._raw_ask(reason)
+            return
+        for e in entries:
+            if not fnmatch.fnmatchcase(e, pattern):
+                continue
+            p = os.path.join(dest_dir, e)
+            is_dir = os.path.isdir(p)
+            if is_dir and not recursive:
+                continue
+            if _is_under(p, self.raw) or (is_dir and _is_under(self.raw, p)):
+                self._raw_ask(reason)
+            for d in self.docs:
+                if _same(p, d) or (is_dir and _is_under(d, p)):
+                    self._ask(verb + " " + shown + " may write " + self._rel(d))
 
     def _compress(self, verb: str, args: Sequence[str], cwd: str) -> None:
         if _has_short_flag(args, "cklt", ("--stdout", "--to-stdout", "--keep", "--list", "--test")):
@@ -1387,6 +1579,7 @@ class _Scan(object):
                 self._unresolved_target(os.path.join(_resolve(d, cwd), "$"), verb, d)
                 continue
             resolved.extend(self._expand(d, cwd))
+        self._note(resolved)
         relevant = [d for d in resolved if self._touches_raw(d)]
         if not relevant:
             return
@@ -1447,7 +1640,11 @@ class _Scan(object):
                 archive = a
             elif not excluding:
                 members.append(a)
-        if never or listing or archive is None:
+        if listing or archive is None:
+            return
+        if never:
+            # Adds new files only, but still changes the folder for later commands.
+            self._note(self._candidates(dest or ".", cwd))
             return
         names = None
         if not _UNRESOLVED.search(os.path.expandvars(archive)):
@@ -1530,7 +1727,12 @@ class _Scan(object):
         if remove_files:
             for m in members:
                 self.destroy(m, cwd, "tar --remove-files", recursive=True)
-        if not extract or keep:
+        if not extract:
+            return
+        if keep:
+            # Adds new files only, but still changes the folders for later commands.
+            for d in dests or ["."]:
+                self._note(self._candidates(d, cwd))
             return
         names = None
         if archive and archive != "-" and not _UNRESOLVED.search(os.path.expandvars(archive)):
@@ -1933,7 +2135,8 @@ class _Scan(object):
                 self.overwrite(os.path.join(dest_path, os.path.basename(lit.rstrip("/"))), v)
                 return
             names = self._code_names(code, cwd)
-            if names is None:
+            if not names:
+                # No glob() / listdir() found, or it matches nothing yet.
                 self._unresolved_target(os.path.join(dest_path, "$"), v, src)
                 return
             for n in names:
@@ -1944,7 +2147,16 @@ class _Scan(object):
                 if lit is None:
                     self._unresolved_target(os.path.join(dest_path, "$"), v, src)
                     return
-                targets, truncated = _tree_targets(_resolve(lit, cwd), dest_path, True)
+                src_path = _resolve(lit, cwd)
+                if not os.path.exists(src_path) or self._changed_before(
+                        src_path, len(self.changed)):
+                    # The source isn't there yet, or an earlier command fills it (e.g. unzip
+                    # -d tmp): its names can't be listed now.
+                    self._unresolved_target(
+                        os.path.join(dest_path, "$"), v, lit,
+                        detail=v + " from " + lit + ", a folder the hook can't list yet")
+                    return
+                targets, truncated = _tree_targets(src_path, dest_path, True)
                 if truncated and self._touches_raw(dest_path):
                     self._raw_ask(v + ": too many files for the hook to check")
                 for t in targets:

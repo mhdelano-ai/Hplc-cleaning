@@ -312,8 +312,9 @@ def test_proposed_next_blocks(solutions, rulings):
     # The superseded phosphate diagnostic is BLOCKed by the catalog (in_system_ok=no).
     [phosphate] = pick(findings, pc.BLOCK, step="N4")
     assert phosphate.rule_id == "NOT-IN-SYSTEM" and "decisions.md" in phosphate.message
-    [multi] = pick(findings, pc.DEFER, "MULTI-ANION", step="N4")
-    assert multi.ruling_id == "MULTIVALENT_WHILE_PAH"
+    # A banned solution keeps only its BLOCKs: no pH to-do, no ruling that would "unlock" it.
+    assert {f.verdict for f in pick(findings, step="N4")} == {pc.BLOCK}
+    assert "MULTIVALENT_WHILE_PAH" not in {f.ruling_id for f in findings}
     [naoh] = pick(findings, pc.DEFER, "PH-PLUG", step="N5")
     assert naoh.ruling_id == "PH_PLUG_1_13"
     for step in ("N1", "N2", "N3-test", "N4-test", "N5-test", "N6-test"):
@@ -441,9 +442,20 @@ def test_ph_boundaries(solutions, rulings, ph, expected):
 
 
 def test_ph_unknown_for_a_cleaner_defers_without_a_ruling(solutions, rulings):
-    findings = check(PROPOSED, solutions, rulings)
+    extra = solutions[solutions["code"] == "WATER"].copy()
+    extra["code"], extra["role"], extra["ph"], extra["ph_basis"] = "SYNTHETIC_NOPH", "cleaner", "", ""
+    catalog = pd.concat([solutions, extra], ignore_index=True)
+    findings = check(plan(row("u", "SYNTHETIC_NOPH")), catalog, rulings)
     [unknown] = pick(findings, pc.DEFER, "PH-UNKNOWN")
-    assert unknown.solution == "PHOSPHATE_BUF" and unknown.ruling_id == ""
+    assert unknown.solution == "SYNTHETIC_NOPH" and unknown.ruling_id == ""
+
+
+def test_proposed_next_footer_has_no_d9_and_no_phosphate_ph_line(capsys):
+    code = pc.main([PROPOSED, "--root", str(ROOT)])
+    out = capsys.readouterr().out
+    assert code == 2
+    assert "PHOSPHATE_BUF is unknown" not in out
+    assert "MULTIVALENT_WHILE_PAH" not in out
 
 
 def test_pump_water_exempts_the_protocol05_insystem_route(solutions, rulings):
@@ -743,13 +755,65 @@ def test_cli_footer_is_for_reference_only_on_block_and_record_plans(capsys):
     code, out, _ = run_cli(capsys, PROPOSED)
     assert code == 2
     assert "Decisions needed (for reference only: the plan is BLOCKed" in out
-    assert "Also needed (for reference only: the plan is BLOCKed" in out
-    assert "Decisions needed: " not in out and "Also needed: " not in out
+    # T5: the only pH to-do (PHOSPHATE_BUF, step N4) is on a BLOCKed row, so no line.
+    assert "Also needed" not in out
+    assert "Decisions needed: " not in out
     code, out, _ = run_cli(capsys, AS_RUN)
     assert code == 1
     assert "Decisions needed (for reference only: an as-run plan is a record" in out
     code, out, _ = run_cli(capsys, P03_PLAN)
     assert "for reference only" not in out
+
+
+def test_proposed_next_has_no_ph_todo_for_the_blocked_phosphate_row(capsys):
+    code, out, _ = run_cli(capsys, PROPOSED)
+    assert code == 2 and "OVERALL: BLOCK (exit 2)" in out
+    assert "measure the pH of PHOSPHATE_BUF" not in out
+    # The row's BLOCK stays.
+    assert "PHOSPHATE_BUF is not allowed in the instrument (in_system_ok=no)" in out
+    code, out, _ = run_cli(capsys, PROPOSED, "--format", "markdown")
+    assert code == 2 and "measure the pH of PHOSPHATE_BUF" not in out
+
+
+def _unknown_ph_catalog(solutions, *codes):
+    """The catalog plus SYNTHETIC cleaners of unknown pH, allowed in-system."""
+    extras = []
+    for code in codes:
+        extra = solutions[solutions["code"] == "WATER"].copy()
+        extra["code"], extra["role"], extra["ph"], extra["ph_basis"] = code, "cleaner", "", ""
+        extras.append(extra)
+    return pd.concat([solutions, *extras], ignore_index=True)
+
+
+def test_also_needed_skips_blocked_rows_only(solutions, rulings):
+    catalog = _unknown_ph_catalog(solutions, "SYNTHETIC_A", "SYNTHETIC_B")
+    rul = pc.parse_rulings(rulings)
+    # A is pumped (BLOCK PUMP-WATER); B is a plug with no BLOCK.
+    df = plan(row("a", "SYNTHETIC_A", delivery="flush"), row("b", "SYNTHETIC_B"))
+    findings = check(df, catalog, rulings)
+    assert pc.overall(findings) == pc.BLOCK
+    assert pick(findings, pc.BLOCK, "PUMP-WATER", step="a")
+    footer = pc._footer(findings, rul, {"p03"})
+    [also] = [line for line in footer if line.startswith("Also needed")]
+    assert "the plan is BLOCKed" in also
+    assert "SYNTHETIC_B" in also and "SYNTHETIC_A" not in also
+    # The same solution on a BLOCKed and on a clean row: the clean row keeps the to-do.
+    df = plan(row("a", "SYNTHETIC_A", delivery="flush"), row("a2", "SYNTHETIC_A"))
+    footer = pc._footer(check(df, catalog, rulings), rul, {"p03"})
+    assert any(line.startswith("Also needed") and "SYNTHETIC_A" in line for line in footer)
+    # Every unknown-pH row BLOCKed: no "Also needed" line at all.
+    df = plan(row("a", "SYNTHETIC_A", delivery="flush"), row("b", "SYNTHETIC_B", delivery="flush"))
+    footer = pc._footer(check(df, catalog, rulings), rul, {"p03"})
+    assert not [line for line in footer if line.startswith("Also needed")]
+
+
+def test_also_needed_unchanged_when_the_plan_is_not_blocked(solutions, rulings):
+    catalog = _unknown_ph_catalog(solutions, "SYNTHETIC_A")
+    findings = check(plan(row("a", "SYNTHETIC_A")), catalog, rulings)
+    assert pc.overall(findings) == pc.DEFER
+    footer = pc._footer(findings, pc.parse_rulings(rulings), {"p03"})
+    assert ("Also needed: measure the pH of SYNTHETIC_A and add it to "
+            "experiments/solutions.csv.") in footer
 
 
 def test_cli_with_fixture_rulings_passes_and_lists_rulings_used(capsys):

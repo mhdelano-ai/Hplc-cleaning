@@ -60,7 +60,13 @@ Time: about 30 min at the Empower PC, plus about 1.5 h at the instrument (includ
    - Note which sample name, sample set or Injection Id belongs to A, B and C, and tell Claude.
    - If A, B and C share a sample name and Injection Id can't be exported, **export each condition as its
      own file**. Otherwise they can't be told apart.
-4. **Name the files** `YYYY-MM-DD_04-verification_<description>.csv`. Use the day the data were acquired; if
+4. **Check the sample names** of the reference and of A, B and C. The tools tell blanks from ATP
+   injections by the name: a name with "water", "blank" or "blk" counts as a blank, even if it also has
+   "ATP". These samples are already acquired, so don't rename them. If an ATP sample's name has one of
+   those words (for example "Cond C ATP after overnight water"), or a blank's name has none, tell Claude
+   which samples are ATP and which are blanks. Claude then ingests with `--type TEXT=atp` or
+   `--type TEXT=blank`.
+5. **Name the files** `YYYY-MM-DD_04-verification_<description>.csv`. Use the day the data were acquired; if
    you don't know it, use today's date and say "exported" in the description. Examples:
    - `2026-12-12_04-verification_conditions-A-B-C_peaks.csv`
    - `2026-12-13_04-verification_precoating-reference-exported_peaks.csv`
@@ -89,7 +95,9 @@ Fill in the log as you go. The fields in [`log.md`](log.md) are the facts nobody
 5. **Method:** use the reference's flow, wavelength and injection volume, with a **run time of at least
    5 min**. Once the method flow is running, record the pressure before the first injection: this is the
    log's "Pressure at start".
-6. **Sample set 1:** blank (water), ATP, ATP, ATP, blank.
+6. **Sample set 1:** blank (water), ATP, ATP, ATP, blank. **Sample names:** ATP names must not contain
+   "water", "blank" or "blk" (for example "ATP std"). Blank names should contain "Blank" and not "ATP"
+   (for example "Blank 1", "Blank 2"; not "Blank after ATP").
 7. **Sample set 2 (optional, if you have time):** ATP five times in a row, then a blank. Does the tail shrink
    from one injection to the next?
 8. **Pressure at the end:** record it. Note anything unexpected, such as a pressure change, bubbles or ghost
@@ -120,6 +128,7 @@ one branch on GitHub and name it. Use the "Results are in" template in
 > Reference (D3) = <project / sample set>; ATP <salt form>, <conc> in <volume> µL; <nm> nm; <flow> mL/min;
 > run time <min>; processing method <name>; <n> injections; pressure <psi, or not recorded>.
 > 12-12 conditions: A = <sample name / sample set / Injection Id>, B = <...>, C = <...> (or: not exported).
+> Names that break the naming rule: <e.g. "Cond C ATP after overnight water" is ATP / none>.
 > Log: attached (or: TUV on 09:10, flat 09:55, pressure 2100 → 2110 psi, ATP pH 3.6 ...).
 
 Claude then:
@@ -135,7 +144,9 @@ Claude then:
 
 The 12-12 traces have one injection each, so their replicates are "not checked" ("replicates (1 of 3 ATP
 injections)") and they can't PASS: INCOMPLETE, or FAIL if another criterion fails. Read their recovery and
-tailing as a comparison, not a verdict.
+tailing as a comparison, not a verdict. If a condition shows "only blank rows (check the sample names, or
+ingest with --type TEXT=atp)", its ATP sample was taken as a blank because of its name (Part A, step 4).
+Tell Claude which sample is ATP.
 
 ## What the results could mean: working hypotheses (12-12 log and Claude), UNVERIFIED
 

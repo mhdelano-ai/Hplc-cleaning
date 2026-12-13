@@ -995,3 +995,200 @@ def test_end_to_end_new_rules(shot_root, tmp_path_factory):
             out = json.loads(proc.stdout.decode())
             assert out["hookSpecificOutput"]["permissionDecision"] == expected, payload
     assert (shot_root / "data" / "raw" / SHOT).read_bytes() == b"png"
+
+
+# T4 (round 2): copies into data/raw from a source the hook can't list.
+
+CANT_TELL = "can't tell whether this command overwrites"
+
+
+@pytest.fixture
+def staged(root, tmp_path_factory):
+    """Paths outside the fake repo: zips, a folder of new names, a stale folder
+    from an earlier run, and folder names that don't exist yet."""
+    d = tmp_path_factory.mktemp("staging")
+    new = d / "new"
+    new.mkdir()
+    (new / "2026-12-15_04_a.csv").write_text("a\n")
+    (new / "2026-12-15_04_b.csv").write_text("b\n")
+    stale = d / "stale"
+    stale.mkdir()
+    (stale / "2026-12-15_04_old.csv").write_text("old\n")
+    (root / "n").mkdir()
+    return {
+        "zip": _zip(d / "exports.zip", ["2026-12-15_04_run01.csv", "existing.csv"]),
+        "znew": _zip(d / "new.zip", ["2026-12-15_04_run01.csv"]),
+        "new": new,
+        "stale": stale,
+        "tmp": d / "x",
+        "missing": d / "no-such-dir",
+    }
+
+
+T4_ASK = [
+    # The verifier's repros.
+    "unzip -o {zip} -d {tmp} && cp {tmp}/* data/raw/",
+    "cp $(ls {new}/*) data/raw/",
+    "cp -r {missing}/dir/. data/raw/",
+    "rsync -a {missing}/ data/raw/",
+    # The same shapes.
+    "rm -rf {stale} && unzip -q -o {zip} -d {stale} && cp {stale}/* data/raw/",
+    "unzip -o {zip} -d {stale} && cp {stale}/*.csv data/raw/",
+    "curl -sS -o {stale}/dl.csv https://example.invalid/x.csv && cp {stale}/* data/raw/",
+    "cp {new}/2026-12-15_04_a.csv {stale}/ && cp {stale}/* data/raw",
+    "cp `ls {new}/*` data/raw/",
+    "install -m 644 $(ls {new}/*) data/raw/",
+    "rsync -a {missing}/ data/raw",
+    "cp {missing}/* data/raw/",
+    "cp -r $(ls -d {new}) data/",
+    "cp -r {missing}/* data/",
+    "cp $(echo {new}/2026-12-15_04_a.csv data/raw/existing.csv)",
+    "python -c \"import glob, shutil; [shutil.copy(f, 'data/raw/') for f in glob.glob('{missing}/*')]\"",
+]
+
+
+@pytest.mark.parametrize("command", T4_ASK)
+def test_copy_from_a_source_the_hook_cannot_list_asks(root, staged, command):
+    result = _bash(root, command.format(**staged))
+    assert _decision(result) == "ask", command
+    assert _reason(result).startswith(RAW_MSG)
+    assert CANT_TELL in _reason(result)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "mv $(ls {new}/*) data/raw/",
+        "unzip -o {zip} -d {tmp} && cp {tmp}/existing.csv data/raw/",
+        "cp {missing}/existing.csv data/raw/",
+        "echo $(rm data/raw/existing.csv)",
+        "ls $(find data/raw -name existing.csv -delete)",
+    ],
+)
+def test_t4_neighbours_that_stay_denied(root, staged, command):
+    assert _decision(_bash(root, command.format(**staged))) == "deny", command
+
+
+def test_cp_t_with_attached_folder_still_checks_names(root, upl, staged):
+    # Old bug: any "n" in -t's folder name read as -n (no-clobber), so nothing was checked.
+    assert _decision(_bash(root, "cp -tn/../data/raw %s/existing.csv" % upl)) == "deny"
+    assert _bash(root, "cp -tn/../data/raw %s/2026-12-15_04_a.csv" % staged["new"]) is None
+
+
+T4_ALLOW = [
+    # Existing new files, no name clash.
+    "cp {new}/*.csv data/raw/",
+    "cp {new}/2026-12-15_04_a.csv data/raw/",
+    "cp {new}/2026-12-15_04_a.csv data/raw/2026-12-15_04_a.csv",
+    "cp -t data/raw {new}/2026-12-15_04_a.csv {new}/2026-12-15_04_b.csv",
+    # The source isn't there yet, but its name can't hit an existing raw file.
+    "cp {missing}/upload.csv data/raw/",
+    "cp {missing}/2026-12-15*.csv data/raw/",
+    "unzip -o {znew} -d {tmp} && cp {tmp}/2026-12-15_04_run01.csv data/raw/",
+    "curl -sS -o {tmp}.csv https://example.invalid/x.csv && cp {tmp}.csv data/raw/2026-12-15_04_dl.csv",
+    # No-clobber copies never overwrite.
+    "cp -n {missing}/* data/raw/",
+    "rsync -a --ignore-existing {missing}/ data/raw/",
+    # Destinations away from data/raw, or a non-recursive copy into its parent.
+    "cp $(ls data/raw/*) data/processed/",
+    "cp -r {missing}/* data/processed/",
+    "unzip -o {zip} -d {tmp} && cp {tmp}/* data/processed/",
+    "cp {missing}/* data/",
+    # Substitutions that only read.
+    "echo $(ls data/raw)",
+    "x=$(cat data/raw/existing.csv); echo $x",
+    "wc -l `ls data/raw/*.csv`",
+]
+
+
+@pytest.mark.parametrize("command", T4_ALLOW)
+def test_copies_the_hook_can_check_pass(root, staged, command):
+    assert _bash(root, command.format(**staged)) is None, command
+
+
+BS = chr(92)  # a backslash, built here so no shell or editor can rewrite it
+
+
+@pytest.mark.parametrize(
+    "command, expected",
+    [
+        # An unquoted substitution is one word, and its body is still scanned.
+        ("echo $(echo $(rm data/raw/existing.csv))", "deny"),
+        ("echo $(printf '%s)' x) && rm data/raw/existing.csv", "deny"),
+        ("echo `echo " + BS + "`rm data/raw/existing.csv" + BS + "``", "deny"),
+        ("echo $(rm data/raw/existing.csv", "deny"),  # unterminated: as before
+        ("echo $(( 1 + 2 ))", None),
+        ("echo $(cat \"data/raw/existing.csv\" | wc -l)", None),
+        ("x=$(cat <<'EOF'\nrm data/raw/existing.csv\nEOF\n)", None),
+        ("echo \"$(date)\" $(pwd) `whoami`", None),
+        # A $var source: recursive copies into a folder holding data/raw ask.
+        ('cp -r "$f" data/', "ask"),
+        ('cp "$f" data/', None),
+        ("cp $(ls -d /tmp) data/", None),
+        ("cp /nonexistent/. data/", None),
+        ("cp -a /nonexistent/. data/", "ask"),
+        # The protected docs: a copy from a source the hook can't list asks too.
+        ("cp /nonexistent/* docs/", "ask"),
+    ],
+)
+def test_substitutions_and_unlistable_sources(root, command, expected):
+    assert _decision(_bash(root, command)) == expected, command
+
+
+def test_t4_repros_ask_on_the_real_repo(tmp_path_factory):
+    """Read-only decide() calls against the real data/raw (nothing runs)."""
+    raw = REPO / "data" / "raw"
+    if not raw.is_dir() or not [p for p in raw.iterdir() if p.is_file()]:
+        pytest.skip("no raw files in the repo")
+    d = tmp_path_factory.mktemp("real-repo-repros")
+    for command in (
+        "unzip -o %s/exports.zip -d %s/x && cp %s/x/* data/raw/" % (d, d, d),
+        "cp $(ls %s/x/*) data/raw/" % d,
+        "cp -r %s/nonexistent/dir/. data/raw/" % d,
+        "rsync -a %s/nonexistent/ data/raw/" % d,
+    ):
+        result = guard.decide(_payload("Bash", REPO, command=command), REPO)
+        assert _decision(result) == "ask", command
+        assert CANT_TELL in _reason(result)
+
+
+def test_end_to_end_t4(root, staged, tmp_path_factory):
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    cases = [
+        ("unzip -o {zip} -d {tmp} && cp {tmp}/* data/raw/", "ask"),
+        ("cp {new}/*.csv data/raw/", None),
+    ]
+    for command, expected in cases:
+        payload = _payload("Bash", root, command=command.format(**staged))
+        proc = _run_hook(json.dumps(payload).encode(), env_root=root, cwd=elsewhere)
+        assert proc.returncode == 0, command
+        if expected is None:
+            assert proc.stdout == b"", command
+        else:
+            out = json.loads(proc.stdout.decode())
+            assert out["hookSpecificOutput"]["permissionDecision"] == expected, command
+    assert (root / "data" / "raw" / "existing.csv").read_text() == "step,area\nrun01,1\n"
+
+
+# ------------------------------------------------------------ round 3: python copytree
+
+def test_copytree_from_a_folder_that_is_not_there_yet_asks(root):
+    """unzip -d tmp && copytree(tmp, data/raw, dirs_exist_ok): the names can't be listed."""
+    missing = root / "not-yet"
+    cmd = ("unzip -o /tmp/e.zip -d " + str(missing) + " && python3 -c \"import shutil; "
+           "shutil.copytree('" + str(missing) + "', 'data/raw', dirs_exist_ok=True)\"")
+    assert _decision(_bash(root, cmd)) == "ask"
+    alone = ("python3 -c \"import shutil; shutil.copytree('" + str(missing)
+             + "', 'data/raw', dirs_exist_ok=True)\"")
+    assert _decision(_bash(root, alone)) == "ask"
+
+
+def test_copytree_of_existing_new_files_into_raw_is_allowed(root):
+    src = root / "upl"
+    src.mkdir()
+    (src / "new_export.csv").write_text("a\n")
+    cmd = ("python3 -c \"import shutil; shutil.copytree('" + str(src)
+           + "', 'data/raw', dirs_exist_ok=True)\"")
+    assert _decision(_bash(root, cmd)) is None
+    (src / "existing.csv").write_text("clash\n")
+    assert _decision(_bash(root, cmd)) == "deny"

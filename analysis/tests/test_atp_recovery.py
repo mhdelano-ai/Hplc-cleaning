@@ -7,6 +7,7 @@ import pytest
 
 from analysis.atp_recovery import (
     CAVEAT, OUTPUT_COLUMNS, TIDY_COLUMNS, compare, main, outcome_line, parse_number,
+    skipped_lines,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -195,6 +196,38 @@ def test_steps_keep_file_order_and_empty_steps_are_skipped():
     out = compare(_full(rows))
     assert out["step"].tolist() == ["p03-1", "run01"]
     assert out.attrs["no_data_steps"] == ["2026-12-12_A"]
+    assert out.attrs["blank_only_steps"] == []
+
+
+BLANK_ONLY_MSG = ("2026-12-12_C: only blank rows (check the sample names, or ingest with "
+                  "--type TEXT=atp).")
+
+
+def test_t2_step_with_only_blank_rows_says_so():
+    # an ATP injection that ingest took as a blank ("... after overnight water") leaves its
+    # step with blank rows only; that is not "no ATP areas yet"
+    rows = REF + _good_step() + [
+        ("2026-12-12_C", "blank", 1, 181770.0, 1.48, 2, None),
+        ("2026-12-12_A", "atp", 1, None, None, None, None),
+        ("2026-12-12_A", "blank", 2, 0.0, None, None, None),
+    ]
+    out = compare(_full(rows))
+    assert out["step"].tolist() == ["run01"]
+    assert out.attrs["blank_only_steps"] == ["2026-12-12_C"]
+    assert out.attrs["no_data_steps"] == ["2026-12-12_A"]  # ATP rows, but no area yet
+    assert out.attrs["skipped_steps"] == [("2026-12-12_C", "blank_only"),
+                                          ("2026-12-12_A", "no_data")]
+    assert skipped_lines(out) == [BLANK_ONLY_MSG, "2026-12-12_A: no ATP areas yet (skipped)."]
+
+
+def test_t2_cli_prints_the_blank_only_line(tmp_path, capsys):
+    path = tmp_path / "SYNTHETIC_c_blank.csv"
+    rows = REF + _good_step() + [("2026-12-12_C", "blank", 1, 181770.0, 1.48, 2, None)]
+    _full(rows).to_csv(path, index=False)
+    assert main([str(path), "--root", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert out.rstrip().endswith(BLANK_ONLY_MSG)
+    assert "2026-12-12_C: no ATP areas yet" not in out
 
 
 def test_bad_sample_type_and_bad_numbers():
@@ -303,6 +336,14 @@ def test_template_layout():
     assert by_step["run01"][5:] == [("atp", i) for i in range(6, 11)] + [("blank", 11)]
     for step in ("2026-12-12_A", "2026-12-12_B", "2026-12-12_C"):
         assert by_step[step] == [("atp", 1)]
+
+
+def test_t6_reference_blank_note():
+    with TEMPLATE.open(newline="", encoding="utf-8") as fh:
+        (row,) = [r for r in csv.DictReader(fh)
+                  if (r["step"], r["sample_type"]) == ("reference", "blank")]
+    assert row["notes"] == ("pre-coating blank: its area, or 0 if there is no ATP peak; "
+                            "delete this row if no blank was run")
 
 
 @pytest.mark.parametrize("as_text", [True, False])

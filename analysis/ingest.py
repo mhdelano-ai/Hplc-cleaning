@@ -19,29 +19,35 @@
   solvent peaks) are left out of area and peaks_in_window. Use --peak ATP only when the export
   names the ATP peak and also integrates a separately named system/solvent peak.
 - A blank that is in the export but has no integrated peak gets area 0 and peaks_in_window 0.
-- sample_type: from a sample-type column if present; else from the sample name: "blank",
-  "water" or "blk" -> blank (even if the name also has "atp"; a warning is printed), anything
-  else -> atp.
+- sample_type: --type TEXT=atp|blank first; else a sample-type column if present; else the
+  sample name: "blank", "water" or "blk" -> blank (even if the name also has "atp"; a warning
+  is printed that names --type 'TEXT=atp'), anything else -> atp.
 - Empower summary rows (Mean, Std. Dev., % RSD, ...) are dropped, but only when they have no
   injection number. A row with an injection number is never dropped ("Std" is a standard).
 - Injection numbers that are all present and unique within a step are kept (rows sorted by
-  them). If they repeat (Empower "Inj" counts per vial), they are renumbered 1..n in file order,
-  with a warning that file order is taken as acquisition order (checked against Injection Id
-  when the export has it).
+  them). If they repeat (Empower "Inj" counts per vial), the step's injections are renumbered
+  1..n: in Date Acquired order when it reads as a date and time for every injection of the step,
+  else in Injection Id order when every injection has a numeric one, else in file order. A
+  warning says which order was used and whether it differs from the file order.
 - A tidy CSV (the hand-entry sheet experiments/next-run/atp_results.csv, saved in data/raw/)
   carries its own step labels: ingest it without --step. Each row is one injection and an
-  empty cell stays empty (an empty blank area is scored "not checked").
+  empty cell stays empty (an empty blank area is scored "not checked"). If it also has
+  sample types, --type is refused.
 - Refuses screenshots and PDFs. Never writes in data/raw/. Default output:
   data/processed/<raw file stem>.csv. Records the file in data/ledger.csv (status processed).
 
 Usage:
-    python -m analysis.ingest data/raw/FILE.csv --step LABEL [--pressure PSI] [--out PATH]
-        [--peak NAME] [--no-ledger] [--run-log PATH]
+    python -m analysis.ingest data/raw/FILE.csv --step LABEL [--type TEXT=atp|blank]
+        [--pressure PSI] [--out PATH] [--peak NAME] [--no-ledger] [--run-log PATH]
 
 --step LABEL labels every row (e.g. reference, run01, p03-1, 2026-12-12_A). For a file that holds
 several conditions, give --step TEXT=LABEL once per condition: rows whose sample name, sample set
 or date acquired contains TEXT (case-insensitive) get LABEL; a plain --step LABEL then labels the
 rest. A row that matches two TEXTs is an error; a TEXT that matches nothing gets a warning.
+--type TEXT=atp or TEXT=blank (repeatable) sets the sample type of rows whose SAMPLE NAME
+contains TEXT (case-insensitive). It overrides the type read from the name, e.g. for an ATP
+sample already acquired as "Cond C ATP after overnight water": --type 'overnight=atp'. A row
+that matches TEXTs of both types is an error; a TEXT that matches nothing gets a warning.
 --pressure PSI is the run log's "Pressure at start" at method flow (protocol 04, instrument
 step 4). It is written into pressure_psi of every row that has none. It is for one run: a file
 with several steps is refused. The end pressure stays in the run log.
@@ -57,6 +63,7 @@ import re
 import shlex
 import sys
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -71,6 +78,9 @@ SCREENSHOT_MSG = f"Screenshots are not data. Export the peak table from Empower 
 EXPORT_COLUMNS = ("Sample Set Name, Sample Name, Injection Id (or Date Acquired), Inj, Peak Name, "
                   "Area, Height, USP Tailing, Width @ 50 %, Retention Time")
 OWN_STEPS_MSG = "this file carries its own step labels; run ingest without --step"
+OWN_TYPES_MSG = ("--type: this file carries its own sample types (sample_type column); run "
+                 "ingest without --type")
+SAMPLE_TYPES = ("atp", "blank")
 REFUSED_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif", ".pdf",
 }
@@ -112,6 +122,16 @@ _UNIT_SUFFIX = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]\s*$")
 _COMMA_NUMBER = re.compile(r"^[+-]?\d+,\d+([eE][+-]?\d+)?$")
 _EURO_THOUSANDS = re.compile(r"^[+-]?\d{1,3}(\.\d{3})+,\d+$")
 _BLANK_NAME = re.compile(r"blank|water|blk")
+# Date Acquired: a time zone at the end ("EST", "UTC+1", "+01:00", "Z") is set aside.
+_TZ_SUFFIX = re.compile(r"(?:\s+[A-Za-z]{2,5}|\s*(?:UTC|GMT)?[+-]\d{1,2}(?::?\d{2})?|(?<=\d)Z)$")
+_DATE_FORMATS = {  # date order -> formats; a time of day is always needed
+    "month-first": ("%m/%d/%Y", "%m/%d/%y", "%m-%d-%Y"),
+    "day-first": ("%d/%m/%Y", "%d/%m/%y", "%d.%m.%Y", "%d.%m.%y", "%d-%m-%Y"),
+    "year-first": ("%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d"),
+    "month name": ("%d-%b-%Y", "%d-%b-%y", "%d %b %Y", "%b %d %Y", "%b %d, %Y", "%d %B %Y",
+                   "%B %d %Y", "%B %d, %Y"),
+}
+_TIME_FORMATS = ("%H:%M:%S", "%H:%M:%S.%f", "%H:%M", "%I:%M:%S %p", "%I:%M %p")
 
 
 class IngestError(ValueError):
@@ -268,6 +288,73 @@ def _parse_steps(step: str | list[str] | None) -> tuple[list[tuple[str, str]], s
     return mappings, (defaults[0] if defaults else None)
 
 
+def _parse_types(types: str | list[str] | None) -> list[tuple[str, str]]:
+    """--type TEXT=atp|blank (repeatable) -> [(TEXT, type)]."""
+    if not types:
+        return []
+    out = []
+    for s in [types] if isinstance(types, str) else list(types):
+        text, sep, kind = s.rpartition("=")
+        text, kind = text.strip(), kind.strip().lower()
+        if not sep or not text or kind not in SAMPLE_TYPES:
+            raise IngestError(f"--type {s!r}: use TEXT=atp or TEXT=blank")
+        out.append((text, kind))
+    return out
+
+
+def _type_hits(sample_name: str, type_maps: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    name = sample_name.lower()
+    return [(t, kind) for t, kind in type_maps if t.lower() in name]
+
+
+def _parse_acquired(text: str) -> tuple[dict[str, datetime], str]:
+    """Date Acquired -> ({date order: datetime}, time zone text). A time of day is needed.
+
+    "12/15/2026 11:03:09 AM EST" -> ({"month-first": ...}, "EST"). A date that reads both
+    month-first and day-first ("10/02/2026 2:01 PM") gives both.
+    """
+    s = " ".join(str(text).split())
+    zone = ""
+    m = _TZ_SUFFIX.search(s)
+    if m and m.group().strip().upper() not in ("AM", "PM"):
+        zone, s = m.group().strip(), s[:m.start()].strip()
+    s = re.sub(r"(?<=\d)T(?=\d)", " ", s)  # ISO 2026-12-12T14:05:00
+    found: dict[str, datetime] = {}
+    for order, date_formats in _DATE_FORMATS.items():
+        for dfmt in date_formats:
+            for tfmt in _TIME_FORMATS:
+                try:
+                    found[order] = datetime.strptime(s, f"{dfmt} {tfmt}")
+                    break
+                except ValueError:
+                    continue
+            if order in found:
+                break
+    return found, zone
+
+
+def _date_order(values: list[str]) -> tuple[list[int] | None, str]:
+    """Positions in Date Acquired order, or (None, why it can't be used)."""
+    parsed = [_parse_acquired(v) for v in values]
+    if not all(found for found, _ in parsed):
+        return None, "Date Acquired is empty or not a date and time for some injections"
+    if len({zone for _, zone in parsed}) > 1:
+        return None, "Date Acquired has more than one time zone"
+    orders_ok = set.intersection(*(set(found) for found, _ in parsed))
+    if not orders_ok:
+        return None, "Date Acquired is written in more than one format"
+    orders = set()
+    for order in orders_ok:
+        stamps = [found[order] for found, _ in parsed]
+        if len(set(stamps)) < len(stamps):
+            return None, "Date Acquired repeats within the step"
+        orders.add(tuple(sorted(range(len(stamps)), key=stamps.__getitem__)))
+    if len(orders) > 1:
+        return None, ("Date Acquired reads both day-first and month-first, and the two give "
+                      "different orders")
+    return list(orders.pop()), ""
+
+
 def _first(values) -> str:
     for v in values:
         if v:
@@ -381,6 +468,7 @@ def tidy(
     source_file: str = "",
     delimiter: str = ",",
     pressure: float | None = None,
+    types: str | list[str] | None = None,
 ) -> tuple[pd.DataFrame, list[str]]:
     """Collapse peak rows to one row per injection in the tidy ATP format."""
     warnings: list[str] = []
@@ -392,6 +480,10 @@ def tidy(
     mappings, default_step = _parse_steps(step)
     if tidy_input and default_step:
         raise IngestError(OWN_STEPS_MSG)
+    type_maps = _parse_types(types)
+    if (type_maps and tidy_input and "sample_type" in cols
+            and bool((raw["sample_type"].str.strip() != "").any())):
+        raise IngestError(OWN_TYPES_MSG)
     if pressure is not None and not (math.isfinite(pressure) and pressure > 0):
         raise IngestError(f"--pressure {pressure}: give the run log's pressure in psi (> 0)")
 
@@ -445,7 +537,9 @@ def tidy(
     out = []
     unlabeled = []
     conflicts = []
+    type_conflicts = []
     used_texts: set[str] = set()
+    used_type_texts: set[str] = set()
     want = peak.strip().lower() if peak else ""
     for g in groups:
         text = {c: _first(raw.at[i, c] for i in g) if c in cols else "" for c in
@@ -470,7 +564,9 @@ def tidy(
         heights = [num("height", i) for i in sel if not math.isnan(num("height", i))]
 
         # step
-        hay = " ".join((text["sample_name"], text["sample_set"], text["run_date"])).lower()
+        inj_id_text = raw.at[g[0], "injection_id"].strip() if "injection_id" in cols else ""
+        hay = " ".join((text["sample_name"], text["sample_set"], text["run_date"],
+                        inj_id_text)).lower()
         hits = [(t, lab) for t, lab in mappings if t.lower() in hay]
         used_texts.update(t for t, _ in hits)
         if len(hits) > 1:
@@ -479,17 +575,32 @@ def tidy(
         if not label:
             unlabeled.append(text["sample_name"] or f"data row {g[0] + 1}")
 
-        # sample type
+        # sample type: --type first, then the sample-type column, then the name
         stype = text["sample_type"].strip().lower()
-        if stype not in ("atp", "blank"):
+        type_hits = _type_hits(text["sample_name"], type_maps)
+        used_type_texts.update(t for t, _ in type_hits)
+        kinds = {kind for _, kind in type_hits}
+        if len(kinds) > 1:
+            type_conflicts.append(f"{where} matches "
+                                  + ", ".join(f"{t!r}={kind}" for t, kind in type_hits))
+        elif kinds:
+            (kind,) = kinds
+            if stype in SAMPLE_TYPES and stype != kind:
+                t = next(t for t, k in type_hits if k == kind)
+                warnings.append(f"{where}: --type {t}={kind} overrides the file's sample type "
+                                f"{text['sample_type']!r}")
+            stype = kind
+        elif stype not in SAMPLE_TYPES:
             inferred = "blank" if "blank" in stype else _infer_type(text["sample_name"])
             if stype:
-                warnings.append(f"sample type {text['sample_type']!r} is not atp/blank; "
-                                f"using {inferred}")
-            elif inferred == "blank" and "atp" in text["sample_name"].lower():
+                warnings.append(f"{where}: sample type {text['sample_type']!r} is not atp/blank; "
+                                f"using {inferred} (from the sample name)")
+            if inferred == "blank" and "atp" in text["sample_name"].lower():
+                example = shlex.quote(text["sample_name"].strip() + "=atp")
                 warnings.append(f"{where}: the name has both 'atp' and blank/water/blk; "
-                                "taken as a blank. If it is an ATP injection, add a sample_type "
-                                "column or rename the sample.")
+                                "taken as a blank. If it is an ATP injection, ingest again with "
+                                "--type 'TEXT=atp' (TEXT: part of the sample name, e.g. "
+                                f"--type {example}).")
             stype = inferred
 
         # area and peak count
@@ -535,10 +646,18 @@ def tidy(
     if conflicts:
         raise IngestError("a row matches more than one --step TEXT: " + "; ".join(conflicts[:5])
                           + ". Use TEXTs that match only one condition each.")
+    if type_conflicts:
+        raise IngestError("a row matches --type TEXTs of both types: "
+                          + "; ".join(type_conflicts[:5])
+                          + ". Use TEXTs that match only the samples meant.")
     for t, lab in mappings:
         if t not in used_texts:
             warnings.append(f"--step {t}={lab} matched no rows (TEXT is matched, ignoring case, "
-                            "in the sample name, sample set and date acquired)")
+                            "in the sample name, sample set, date acquired and Injection Id)")
+    for t, kind in type_maps:
+        if t not in used_type_texts:
+            warnings.append(f"--type {t}={kind} matched no rows (TEXT is matched, ignoring case, "
+                            "in the sample name only)")
     if unlabeled:
         shown = ", ".join(sorted(set(unlabeled))[:5])
         raise IngestError(f"no step label for: {shown}. Give --step LABEL "
@@ -550,7 +669,8 @@ def tidy(
             f"--pressure is the pressure of one run, but this file has several steps "
             f"({', '.join(table['step'].unique()[:5])}). Ingest each run as its own file, or "
             "type each step's pressure into a pressure_psi column.")
-    table = _order_injections(table, had_numbers="injection" in cols, warnings=warnings)
+    table = _order_injections(table, had_numbers="injection" in cols, warnings=warnings,
+                              has_date="run_date" in cols, has_id="injection_id" in cols)
     table = table.drop(columns=["_injection_id"])
     for col in ("injection", "peaks_in_window"):
         values = table[col].dropna()
@@ -559,11 +679,35 @@ def tidy(
     return table, warnings
 
 
-def _order_injections(table: pd.DataFrame, had_numbers: bool,
-                      warnings: list[str]) -> pd.DataFrame:
-    """Keep unique injection numbers (sorted by them); renumber 1..n in file order otherwise.
+def _acquisition_order(part: pd.DataFrame, has_date: bool,
+                       has_id: bool) -> tuple[list[int] | None, str, list[str]]:
+    """(positions, what they follow, why the other columns were not used) for one step.
 
-    An optional _injection_id column (Empower Injection Id) is used only to check the file order.
+    Date Acquired first (if it reads as a date and time for every injection), then a numeric,
+    unique Injection Id for every injection, else None (file order).
+    """
+    why_not = []
+    if has_date:
+        order, why = _date_order(part["run_date"].tolist())
+        if order is not None:
+            return order, "Date Acquired order", []
+        why_not.append(why)
+    if has_id:
+        ids = part["_injection_id"]
+        if ids.notna().all() and ids.is_unique:
+            positions = [int(i) for i in ids.reset_index(drop=True).argsort(kind="stable")]
+            return positions, "Injection Id order", why_not
+        why_not.append("Injection Id is empty, not a number or repeated for some injections")
+    return None, "file order", why_not
+
+
+def _order_injections(table: pd.DataFrame, had_numbers: bool, warnings: list[str],
+                      has_date: bool = False, has_id: bool = False) -> pd.DataFrame:
+    """Keep unique injection numbers (sorted by them); renumber 1..n otherwise.
+
+    Renumbering (injection numbers repeat or are missing within a step) follows Date Acquired
+    (run_date) if it reads as a date and time for every injection of the step, else a numeric
+    Injection Id (_injection_id) for every injection, else file order. The warning says which.
     """
     parts = []
     for step_label, part in table.groupby("step", sort=False):  # steps in file order
@@ -571,21 +715,30 @@ def _order_injections(table: pd.DataFrame, had_numbers: bool,
         inj = part["injection"]
         if inj.notna().all() and inj.is_unique:
             part = part.sort_values("injection", kind="stable")
+        elif not had_numbers:
+            part["injection"] = range(1, len(part) + 1)  # no Inj column: file order, as before
         else:
+            order, used, why_not = _acquisition_order(part, has_date, has_id)
+            head = (f"{step_label}: injection numbers repeat or are missing (e.g. Empower 'Inj' "
+                    "counts per vial); renumbered 1..n in ")
+            if order is None:
+                text = head + "file order, taken as acquisition order"
+                if why_not:
+                    text += " (" + "; ".join(why_not) + ")"
+                text += ". Check the order against the run log"
+                if not (has_date or has_id):
+                    text += ", or export Injection Id or Date Acquired"
+                text += "."
+            else:
+                part = part.iloc[order].copy()
+                text = head + used
+                if why_not:
+                    text += " (" + "; ".join(why_not) + ")"
+                text += (". This is also the file order." if order == sorted(order)
+                         else ". This differs from the file order (the export is sorted another "
+                              "way, e.g. by vial).")
             part["injection"] = range(1, len(part) + 1)
-            if had_numbers:
-                ids = part["_injection_id"] if "_injection_id" in part.columns else None
-                if ids is None or ids.isna().any() or not ids.is_unique:
-                    check = "Check the order, or export Injection Id or Date Acquired."
-                elif ids.is_monotonic_increasing:
-                    check = "The Injection Id order agrees."
-                else:
-                    check = ("The Injection Id order DIFFERS from the file order: sort the "
-                             "export by Injection Id and ingest it again.")
-                warnings.append(
-                    f"{step_label}: injection numbers repeat or are missing (e.g. Empower 'Inj' "
-                    "counts per vial); renumbered 1..n taking file order as acquisition order. "
-                    + check)
+            warnings.append(text)
         parts.append(part)
     return pd.concat(parts, ignore_index=True) if parts else table
 
@@ -628,6 +781,7 @@ def ingest(
     run_log: str | Path | None = None,
     root: str | Path = ROOT,
     pressure: float | None = None,
+    types: str | list[str] | None = None,
 ) -> IngestResult:
     """Read raw_path, write the tidy CSV, update the ledger. Raises IngestError on refusal."""
     root = Path(root).resolve()
@@ -638,7 +792,7 @@ def ingest(
     raw_frame, warnings, delim = read_table(raw)
     source = _rel(raw, root)
     table, more = tidy(raw_frame, step=step, peak=peak, source_file=source, delimiter=delim,
-                       pressure=pressure)
+                       pressure=pressure, types=types)
     warnings += more
 
     out_path = (_resolve(out, root) if out else root / "data" / "processed" / f"{raw.stem}.csv")
@@ -709,17 +863,29 @@ def main(argv: list[str] | None = None) -> int:
             "  python -m analysis.ingest data/raw/2026-12-15_04-verification_run01_peaks.csv "
             "--step run01 --pressure 2100 --run-log experiments/next-run/log.md\n"
             "  python -m analysis.ingest data/raw/2026-12-15_04-verification_12-12-ABC_peaks.csv "
-            "--step '14:05=2026-12-12_A' --step '15:20=2026-12-12_B' --step '09:10=2026-12-12_C'\n"
+            "--step '1101=2026-12-12_A' --step '1102=2026-12-12_B' --step '1103=2026-12-12_C'\n"
+            "      (by Injection Id; a Date Acquired TEXT must match Empower's text, e.g. '2:05:11 PM')\n"
+            "  python -m analysis.ingest data/raw/2026-12-12_04-verification_conditions-ABC_peaks"
+            ".csv --step 'Cond A=2026-12-12_A' --step 'Cond B=2026-12-12_B' "
+            "--step 'Cond C=2026-12-12_C' --type 'overnight=atp'\n"
+            "      (without --type, 'Cond C ATP after overnight water' is taken as a blank)\n"
             "  python -m analysis.ingest data/raw/2026-12-15_04_run01_hand-entry.csv   "
-            "(hand-entry sheet: no --step)\n"
+            "(hand-entry sheet: no --step, no --type)\n"
+            "If Inj numbers repeat within a step, injections are renumbered in Date Acquired "
+            "order, else Injection Id order, else file order; a warning says which.\n"
             f"Export columns to ask for ({EXPORT_STEP}): {EXPORT_COLUMNS}."
         ),
     )
     parser.add_argument("raw", help="exported peak table (or hand-entry sheet) in data/raw/")
     parser.add_argument("--step", action="append",
                         help="step label for all rows, or TEXT=LABEL (repeatable; TEXT is "
-                             "matched in sample name, sample set and date acquired). Not for a "
+                             "matched in sample name, sample set, date acquired and Injection "
+                             "Id). Not for a "
                              "file with its own step column.")
+    parser.add_argument("--type", action="append", dest="types", metavar="TEXT=atp|blank",
+                        help="sample type of rows whose sample name contains TEXT (repeatable; "
+                             "ignores case; overrides the type read from the name). Not for a "
+                             "file with its own sample_type column.")
     parser.add_argument("--pressure", type=float, default=None, metavar="PSI",
                         help="the run log's 'Pressure at start' at method flow; written into "
                              "pressure_psi of rows that have none")
@@ -734,7 +900,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = ingest(args.raw, step=args.step, out=args.out, peak=args.peak,
                         ledger=not args.no_ledger, run_log=args.run_log, root=root,
-                        pressure=args.pressure)
+                        pressure=args.pressure, types=args.types)
     except IngestError as exc:
         print(f"error: {exc}", file=sys.stderr)
         raw_rel = Path(args.raw).as_posix()

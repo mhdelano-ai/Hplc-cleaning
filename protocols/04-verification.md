@@ -29,6 +29,13 @@ The sample set:
 7. **Blank (water), ATP ×3, blank.**
 8. Optional: ATP ×5 in a row, then a blank. Does the tail shrink from one injection to the next?
 
+**Sample names.** The analysis tells blanks from ATP injections by the sample name. A name with "water",
+"blank" or "blk" counts as a blank, even if it also has "ATP".
+- ATP sample names must not contain "water", "blank" or "blk" (for example "ATP std").
+- Blank names should contain "Blank" and not "ATP" (for example "Blank 1", "Blank 2").
+- If a name already acquired breaks this rule, tell Claude which samples are ATP and which are blanks.
+  Claude ingests with `--type TEXT=atp` or `--type TEXT=blank`.
+
 ## Processing and export
 
 1. Process with the **same processing method as the pre-coating reference**, with the same baseline
@@ -59,10 +66,11 @@ The sample set:
 The analysis reads a tidy CSV in `data/processed/`. Build it from the export:
 
 ```
-python -m analysis.ingest data/raw/<file>.csv --step <label> [--pressure PSI] [--peak ATP]
+python -m analysis.ingest data/raw/<file>.csv --step <label> [--pressure PSI] [--type TEXT=atp|blank] [--peak ATP]
 ```
 
-- `--pressure` is the run log's "Pressure at start" (instrument step 4).
+- `--pressure` is the run log's "Pressure at start" (instrument step 4). It is for an export that holds one
+  run; ingest refuses it for a file with several steps.
 - **Which peaks count.** Without `--peak`, the area of an injection is the sum of every integrated peak in
   it. A split ATP peak therefore counts in full in the recovery, and is judged separately by the
   single-peak criterion. Use `--peak ATP` only when the export names the ATP peak and also integrates a
@@ -70,15 +78,21 @@ python -m analysis.ingest data/raw/<file>.csv --step <label> [--pressure PSI] [-
 - Several conditions in one export: repeat `--step TEXT=LABEL`. TEXT is matched, ignoring case, anywhere
   in the sample name, the sample set name and the date acquired. Ingest prints how many ATP and blank
   injections each step got; check them.
+- **Sample type.** Ingest reads blank or ATP from the sample name (see Sample names above).
+  `--type TEXT=atp` or `--type TEXT=blank` (repeatable) overrides it for rows whose sample name contains
+  TEXT, ignoring case; for example `--type "overnight=atp"` for "Cond C ATP after overnight water". A
+  row that matches TEXTs of both types is an error; a TEXT that matches nothing gives a warning.
 
 If you can't export, type the numbers from the Empower results table into
 [`../experiments/next-run/atp_results.csv`](../experiments/next-run/atp_results.csv):
 - **0** for a blank with no ATP peak. An **empty** cell means "not entered" and is scored "not checked".
-- Delete the rows you didn't inject.
+- Delete the rows you didn't inject. The reference blank row takes its area, or 0 if there is no ATP
+  peak; delete it if no blank was run.
 - For a split peak, enter the sum of both areas and put 2 in `peaks_in_window`.
 
 Claude saves the filled sheet as `data/raw/YYYY-MM-DD_04_<desc>_hand-entry.csv` and ingests it **without**
-`--step` or `--pressure`: the sheet carries its own `step` and `pressure_psi` columns.
+`--step`, `--pressure` or `--type`: the sheet carries its own `step`, `sample_type` and `pressure_psi`
+columns.
 
 Columns, in this order:
 `step, sample_type, injection, area, height, tailing, width_50, rt_min, peaks_in_window, pressure_psi, sample_name, run_date, sample_set, notes, source_file`
@@ -117,6 +131,9 @@ Several files are joined, so the reference and the run can be in separate files.
 - **INCOMPLETE:** nothing failed, but at least one criterion could not be checked. The outcome line
   lists it under "not checked". Missing data (fewer than 3 ATP injections, an empty blank cell) makes a
   criterion "not checked", never "failed".
+- **No verdict:** a step with only blank rows prints "<step>: only blank rows (check the sample names, or
+  ingest with --type TEXT=atp)." Its ATP samples were probably taken as blanks by their names (see Sample
+  names). A step with ATP rows but no areas prints "<step>: no ATP areas yet (skipped)."
 
 ## Interpreting results
 

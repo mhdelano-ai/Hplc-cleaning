@@ -19,6 +19,9 @@ Checks per step (protocol 04 pass criteria; thresholds are the proposed values, 
 Area RSD (step and reference) is reported, not judged (D5: how to read "within reference RSD").
 Verdict: FAIL if any check fails; else INCOMPLETE if any check could not be made; else PASS.
 An ATP-test PASS is never "polymer removed": pair it with protocol 06.
+A step with no ATP area is skipped: "<step>: no ATP areas yet (skipped)." if it has ATP rows,
+"<step>: only blank rows (check the sample names, or ingest with --type TEXT=atp)." if it has
+only blank rows.
 
 Usage:
     python -m analysis.atp_recovery data/processed/<reference>.csv data/processed/<run>.csv
@@ -203,7 +206,10 @@ def compare(
     Each *_ok is True, False or None (not checked). `failed` and `not_checked` are ";"-joined
     check names; a not-checked name may carry its reason in brackets, e.g.
     "replicates (1 of 3 ATP injections)" or "blank (no value entered)".
-    Steps without any ATP area yet are left out; their names are in result.attrs["no_data_steps"].
+    Steps without any ATP area are left out. result.attrs["no_data_steps"] names those with ATP
+    rows but no ATP area yet; result.attrs["blank_only_steps"] names those with blank rows and
+    no ATP rows at all (often an ATP sample whose name made ingest take it as a blank);
+    result.attrs["skipped_steps"] lists both as (step, "no_data" | "blank_only") in file order.
     """
     df = _prepare(df)
     if df["area"].notna().sum() == 0:
@@ -230,13 +236,13 @@ def compare(
     ref_press = ref_pressure if ref_pressure is not None else _mean(_col(ref_all, "pressure_psi"))
 
     rows = []
-    no_data = []
+    skipped = []
     for step, rows_step in df[df["step"] != "reference"].groupby("step", sort=False):
-        atp = rows_step[rows_step["sample_type"] == "atp"]
-        atp = atp[atp["area"].notna()]
+        atp_rows = rows_step[rows_step["sample_type"] == "atp"]
+        atp = atp_rows[atp_rows["area"].notna()]
         n_blank = int((rows_step["sample_type"] == "blank").sum())
         if atp.empty:
-            no_data.append(step)
+            skipped.append((step, "blank_only" if atp_rows.empty and n_blank else "no_data"))
             continue
         area_mean = float(atp["area"].mean())
         recovery = 100 * area_mean / ref_area
@@ -289,8 +295,22 @@ def compare(
     out = pd.DataFrame(rows, columns=OUTPUT_COLUMNS)
     for c in CHECKS:
         out[f"{c}_ok"] = out[f"{c}_ok"].astype(object)
-    out.attrs["no_data_steps"] = no_data
+    out.attrs["skipped_steps"] = skipped
+    out.attrs["no_data_steps"] = [s for s, why in skipped if why == "no_data"]
+    out.attrs["blank_only_steps"] = [s for s, why in skipped if why == "blank_only"]
     return out
+
+
+def skipped_lines(summary: pd.DataFrame) -> list[str]:
+    """One line per step that compare() left out, in file order."""
+    lines = []
+    for step, why in summary.attrs.get("skipped_steps", []):
+        if why == "blank_only":
+            lines.append(f"{step}: only blank rows (check the sample names, or ingest with "
+                         "--type TEXT=atp).")
+        else:
+            lines.append(f"{step}: no ATP areas yet (skipped).")
+    return lines
 
 
 def _fmt(x: float, spec: str) -> str:
@@ -369,7 +389,10 @@ def main(argv: list[str] | None = None) -> int:
             "  python -m analysis.atp_recovery data/processed/<reference>.csv "
             "data/processed/<run>.csv [--loq AREA] [--ref-pressure PSI]\n"
             "Add --loq and --ref-pressure once decision D5 is made. An empty blank area is "
-            "'not checked'; fewer than --min-replicates ATP injections make the step INCOMPLETE."
+            "'not checked'; fewer than --min-replicates ATP injections make the step INCOMPLETE.\n"
+            "A step with ATP rows but no areas prints 'no ATP areas yet (skipped)'. A step with "
+            "only blank rows prints 'only blank rows': check the sample names, or ingest again "
+            "with --type TEXT=atp."
         ),
     )
     parser.add_argument("csv", nargs="+", help="tidy CSV(s); several files are joined")
@@ -418,8 +441,8 @@ def main(argv: list[str] | None = None) -> int:
     print()
     for _, row in summary.iterrows():
         print(outcome_line(row, args.recovery_min, args.tailing_tol, args.min_replicates))
-    for step in summary.attrs.get("no_data_steps", []):
-        print(f"{step}: no ATP areas yet (skipped).")
+    for line in skipped_lines(summary):
+        print(line)
     if out_path is not None:
         print(f"\nwrote {out_path}")
     return 0

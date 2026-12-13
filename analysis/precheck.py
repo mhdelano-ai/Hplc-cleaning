@@ -15,6 +15,11 @@ Verdicts:
 Overall: BLOCK if any BLOCK, else DEFER if any DEFER, else PASS.
 Exit codes: 0 PASS, 1 DEFER, 2 BLOCK, 3 input error (also any unexpected error).
 
+Footer: "Decisions needed" lists the open rulings; "Also needed" lists pH values to measure.
+A row that is already BLOCKed gets no "Also needed" item (its BLOCK stays). A row whose
+solution is banned from the instrument (NOT-IN-SYSTEM) keeps only its BLOCK findings. On a BLOCKed,
+as-run or proposed plan both lines say "for reference only".
+
 Repeated cycles: consecutive rows that share the same count > 1 form one cycle (e.g. protocol
 03 steps 2a–2e, each count 5). The neighbour rules (PS-FE-APART, PS-NO-ASC-NH3, NAOH-ORGANIC,
 NAOCL-MIX, SDS-RINSE) also check the cycle's last row against its first row, because the first
@@ -696,6 +701,13 @@ class _Checker:
         for r in self.rows:
             self.row_rules(r)
         self.sequence_rules()
+        # A solution the catalog bans from the instrument (in_system_ok=no) can't be made
+        # runnable by a pH measurement or a ruling, so its row keeps only its BLOCKs: no
+        # "measure the pH" or "needs ruling" lines that read like an invitation to run it.
+        banned = {f.step for f in self.findings
+                  if f.verdict == BLOCK and f.rule_id == "NOT-IN-SYSTEM"}
+        self.findings = [f for f in self.findings
+                         if f.step not in banned or f.verdict == BLOCK]
         stepped = {f.step for f in self.findings}
         for r in self.rows:
             if r.step not in stepped:
@@ -763,8 +775,12 @@ def _footer(findings: list[Finding], rulings: dict[str, dict],
         lines.append(f"Decisions needed{label}: "
                      + ", ".join(_ruling_label(rulings, r) for r in deferred)
                      + f" ({DECISIONS_FILE})")
+    # A row that is already BLOCKed gets no to-do: measuring the pH of a solution the rules
+    # forbid in the instrument (e.g. the superseded phosphate) would not make it runnable.
+    blocked_steps = {f.step for f in findings if f.verdict == BLOCK}
     unknown = list(dict.fromkeys(f.solution for f in findings
-                                 if f.verdict == DEFER and f.rule_id == "PH-UNKNOWN"))
+                                 if f.verdict == DEFER and f.rule_id == "PH-UNKNOWN"
+                                 and f.step not in blocked_steps))
     if unknown:
         lines.append(f"Also needed{label}: measure the pH of {', '.join(unknown)} and add it to "
                      f"{CATALOG}.")

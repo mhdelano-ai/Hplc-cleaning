@@ -63,7 +63,7 @@ infrastructure:
 | Idea | Here |
 |---|---|
 | **Memory**: keep only what can't be looked up again | [`CLAUDE.md`](CLAUDE.md) holds Claude's standing instructions, loaded every session. `STATUS.md` holds progress. `docs/decisions.md` holds decisions and verbatim answers. Run logs capture operator-only facts (pH, pressure, times) |
-| **Permissions**: risky decisions stay with you | `python -m analysis.precheck <plan>` checks every plan against the hard rules: PASS / ATTEST / DEFER / BLOCK. DEFER names a ruling in `docs/rulings.csv` that only you can approve. A guard hook stops Claude editing raw data, and asks you before it changes rulings or sends email |
+| **Permissions**: risky decisions stay with you | `python -m analysis.precheck <plan>` checks every plan against the hard rules: PASS / ATTEST / DEFER / BLOCK. DEFER names a ruling in `docs/rulings.csv` that only you can approve. A guard hook stops Claude changing raw data, and asks you before it changes rulings, sends email, or contacts anyone (calendar, sharing, orders) |
 | **Inbox**: nothing gets lost | `data/ledger.csv` + `python -m analysis.inbox`. Any file in `data/raw/` not in the ledger is unhandled |
 | **Outbox**: start quiet | After each ATP test, one outcome message: verdict, numbers, the next step, any decision needed |
 | **Follow-ups** | Only two right now: the Waters reply and the tubing order (in `STATUS.md`) |
