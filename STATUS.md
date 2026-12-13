@@ -77,6 +77,7 @@ All are explained in [`docs/decisions.md`](docs/decisions.md).
 - **D8** protocol 06 in-system variant vs protocol 03's rules
 - **D9** multivalent anions while PAH remains
 - **D10** detector during cleaner steps
+- **D11** solvents that swell PEEK (none planned)
 
 ## Inbox
 

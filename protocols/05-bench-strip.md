@@ -1,15 +1,16 @@
 # 05 — Bench strip of the PEEK needle, loop and tubing (recommended path)
 
-**Status: proposed, not yet run.** This supersedes the in-system steps 2–4 of protocol 03 as the
-recommended route to *complete* removal. Why it changes the plan, and the confidence estimate, are
-in [`../docs/confidence-assessment.md`](../docs/confidence-assessment.md). Check every step against
-[`../docs/compatibility-and-safety.md`](../docs/compatibility-and-safety.md).
+**Status: proposed, not yet run.** This is the recommended alternative to the in-system clean
+(protocol 03) for the PEEK parts, as the route to *complete* removal. Which route to take is your
+call: decision D4 in [`../docs/decisions.md`](../docs/decisions.md). Why the bench changes the plan,
+and the confidence estimate, are in [`../docs/confidence-assessment.md`](../docs/confidence-assessment.md).
+Check every step against [`../docs/compatibility-and-safety.md`](../docs/compatibility-and-safety.md).
 
 ## Why off the instrument
 
 - The ACQUITY UPLC I-Class system is specified for **pH 2–12** (Waters system specifications;
-  confirm for your unit). 0.1 M NaOH (pH 13) through the valve, as in protocol 03 step 2, is
-  outside that range. PEEK on its own is not limited this way: Victrex rates PEEK as resistant to
+  confirm for your unit). 0.1 M NaOH (pH 13) through the valve, as in protocol 03 steps 1 and 4,
+  is outside that range. PEEK on its own is not limited this way: Victrex rates PEEK as resistant to
   10–50 % NaOH up to 200 °C.
 - On the bench, the PEEK parts can get **hours of contact, 60 °C, a surfactant and an oxidant**.
   None of these is allowed or practical in-system. The simulation (`docs/simulation.md`) shows that
@@ -40,7 +41,19 @@ That is a literature inference, not a measurement on this film.
   3 M NaCl adjusted to pH 3 with HCl; 50:50 IPA:water + 0.1 % formic acid; ≥ 18 MΩ·cm water.
 - pH paper; KI-starch paper (to check chlorine is gone); a **new 30–60 cm length of PEEK tubing,
   0.010 in ID**, as the negative control for protocol 06 (cheap; order it now).
+  - Suggested: order **two pieces** (decision D6). Keep one only as the protocol 06 negative control.
+    Use the other as the temporary loop for the in-system steps below. Reason (UNVERIFIED): running
+    I2–I7 through the control piece could change its background.
 - Goggles, gloves, lab coat. Hot NaOH and NaOCl are corrosive.
+
+## Pre-run check
+
+```
+python -m analysis.precheck experiments/plans/protocol-05-bench.csv
+```
+
+It returns **PASS**, with checks to confirm on the day (goggles, gloves and lab coat; hot NaOH in a
+fume hood or behind a shield; NaOCl kept away from stainless parts).
 
 ## Procedure
 
@@ -84,7 +97,8 @@ binding is hydrophobic. So this sequence adds **ligand exchange** (citrate) to W
 clean, and uses **static holds** instead of quick flushes.
 
 Do this while the PEEK parts are out, with a short temporary loop fitted so the valve has a flow
-path. Use the new PEEK tubing bought as the protocol 06 control, or any clean tubing. Fill all
+path. Use the second piece of new PEEK tubing (see Materials), or any clean tubing. Don't use the
+piece kept as the protocol 06 negative control (decision D6). Fill all
 solvent lines, the sample syringe and the wash lines with each solution in turn (WKB16167 "purge
 sample manager lines"). Use **new vials** for every cleaner.
 
@@ -99,10 +113,20 @@ sample manager lines"). Use **new vials** for every cleaner.
 | I7 | WKB16167 finish: water:ACN:MeOH:IPA 1:1:1:1 + 2–10 % formic acid → water → IPA → water | As WKB16167 | Organic/acid polish; checks the pH is back to neutral |
 | I8 | Flow cell, only if its energy or noise is worse than the pre-coating record | WKB48267: ACN → 1 % formic acid 30 min → (phosphoric acid only per Waters) → water | Waters' own flow-cell clean |
 
-Then verify (protocol 06 in-system variant and protocol 04 ATP test). **If the valve or the flow
-cell fails verification after a second I2–I7 round**, replace that part. Both are user-replaceable:
-injection valve cartridge for I-Class FL, Waters SKU 700006069 (engineering code 289006463; check it
-matches your unit), and flow cell (WKB295516). Ask Waters whether the rotor seal is sold separately;
+**Not yet written as a plan.** Before use, write `experiments/plans/protocol-05-insystem.csv` (route
+`p05-insystem`) and precheck it:
+
+```
+python -m analysis.precheck experiments/plans/protocol-05-insystem.csv
+```
+
+I5 (citric acid) will return **DEFER** under ruling `MULTIVALENT_WHILE_PAH` (decision D9). A cleaner
+step planned with the detector connected returns DEFER under `FLOWCELL_EXPOSURE` (decision D10).
+
+Then verify (protocol 06 in-system variant, which waits on decision D8, and protocol 04 ATP test).
+**If the valve or the flow cell fails verification after a second I2–I7 round**, replace that part.
+Both are user-replaceable: injection valve cartridge for I-Class FL, Waters SKU 700006069
+(engineering code 289006463; check it matches your unit), and flow cell (WKB295516). Ask Waters whether the rotor seal is sold separately;
 if so, replace it regardless, since it is the cheapest hiding place to remove outright.
 
 ## Reassemble and confirm
@@ -111,4 +135,5 @@ Reinstall the cleaned needle, loop and tubing. Flush with water to neutral pH, r
 run the **ATP test (protocol 04)** against the pre-coating reference. That is the functional
 pass/fail; protocol 06 is the chemical evidence that the polymer itself is gone.
 
-Log every run with `experiments/logs/TEMPLATE.md`.
+Log every run with [`../experiments/logs/TEMPLATE.md`](../experiments/logs/TEMPLATE.md), then check
+the log with `python -m analysis.logcheck experiments/logs/<your log>.md`.

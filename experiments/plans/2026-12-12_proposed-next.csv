@@ -1,0 +1,11 @@
+step,solution,location,delivery,count,duration_min,temp_c,detector,route,note
+N1,WATER,in-system,inject,1,,,connected,proposed,"Next 1: ""Blank (water) injection: is the raised baseline system bleed?"""
+N2,ATP_STD,in-system,inject,5,,,connected,proposed,"Next 2: ""ATP ×3–5 in a row: does the tail shrink (site saturation)?"" Follow-up 2: blank, ATP ×3, blank."
+N3,NACL_0P5_1M,in-system,plug,1,,,,proposed,"Next 3: ""Inject 0.5–1 M NaCl, then ATP"". SUPERSEDED: protocol 03 hard rule 1."
+N3-test,ATP_STD,in-system,inject,1,,,connected,proposed,ATP after the NaCl injection.
+N4,PHOSPHATE_BUF,in-system,plug,1,,,,proposed,"Next 4: ""Inject phosphate buffer (or medronic acid), then ATP"". SUPERSEDED: protocol 03 hard rule 2."
+N4-test,ATP_STD,in-system,inject,1,,,connected,proposed,ATP after the phosphate injection.
+N5,NAOH_0P1M,in-system,plug,1,,,,proposed,"Next 5: ""One more 0.1 M NaOH cycle, then ATP: does shape A return?"""
+N5-test,ATP_STD,in-system,inject,1,,,connected,proposed,ATP after the NaOH cycle.
+N6,NACL_10MM_MP,in-system,flush,,,,,proposed,"Follow-up Next 4: ""repeat ATP with ~10 mM NaCl in the mobile phase"". SUPERSEDED: protocol 03 hard rule 1 and ""The pump only ever pumps water."""
+N6-test,ATP_STD,in-system,inject,1,,,connected,proposed,ATP with NaCl in the mobile phase.

@@ -11,6 +11,26 @@
 > unless a reference is given. Bench stripping (protocol 05) is still the more certain route for the
 > PEEK parts.
 
+## Before any step
+
+Run the pre-run check on the plan:
+
+```
+python -m analysis.precheck experiments/plans/protocol-03.csv
+```
+
+Today (2026-12-13) it returns **DEFER**:
+- **Steps 1, 3 and 4** need ruling `PH_PLUG_1_13` (decision D1). The compatibility doc says pH 2–12,
+  and that 0.1 M NaOH must not go through the valve or flow cell. The pH 1–13 plug limit below has no
+  recorded source.
+- **Steps 2a and 2d** need ruling `WATERS_PS_FE` (decision D2, hard rule 7).
+- **Step 3** also needs ruling `HNO3_0P1M_IN_SYSTEM` (decision D2).
+
+None of steps 1–4 is cleared until those rulings are recorded with a source in
+[`../docs/rulings.csv`](../docs/rulings.csv). The decisions are explained in
+[`../docs/decisions.md`](../docs/decisions.md). Run the check again on the day; it also lists what to
+confirm (pressure, column, fresh solutions).
+
 ## pH limits for this protocol
 
 - **Injection plugs: pH 1–13** (user's limit, 2026-12-12, for plugs delivered through the sample
@@ -93,7 +113,7 @@
 | **3** | **HNO₃** | 2 plugs, then water 10 min | Dissolves Fe(III). Nitrate carries a single charge, so it doesn't crosslink PAH, and at pH 1 sulfate is mostly HSO₄⁻ (also singly charged). Passivates steel |
 | 3a | **Ferrozine check** (below) on the last water effluent | — | **Must match a blank before step 4.** Iron left in the path would also bind ATP and give a false fail |
 | **4** | **NaOH** | 6 plugs, then water to neutral pH → **ATP test** | Neutralizes PAH fragments and releases them. Undoes any sulfate or persulfate crosslinks. The sequence must end here |
-| **5** | Decision | — | **Better but not passing:** repeat steps 2–4 once. **No change from step 1:** the residue is not responding to oxidation. Move the PEEK parts to the bench strip (protocol 05), or replace them |
+| **5** | Decision | — | **Better but not passing:** repeat steps 2–4 once. **No change from step 1:** the residue is not responding to oxidation. Move the PEEK parts to the bench strip (protocol 05), or replace them. What counts as "better" or "no change" is still open (decision D5) |
 
 Why the oxidation cycles work this way (UNVERIFIED):
 - Persulfate at room temperature on its own has a half-life of about a year, so it barely makes
@@ -122,11 +142,11 @@ cycle; this confirms there was iron to remove.
 
 ## Log
 
-Copy `experiments/logs/TEMPLATE.md` for each step. Record:
-- solution lots, measured pH and make-up time (Fe solution age)
-- number of plugs and cycles, draw and push rates
-- pressures, effluent pH
-- ferrozine result
-- the ATP result
-
-Integrate ATP peaks out to 3–5 min against the pre-coating reference.
+- **Plan file:** [`../experiments/plans/protocol-03.csv`](../experiments/plans/protocol-03.csv)
+  (replaces `experiments/matrix.csv`). Precheck it before the run (see "Before any step").
+- **Log:** copy [`../experiments/logs/TEMPLATE.md`](../experiments/logs/TEMPLATE.md) for each run. It
+  has fields for solution lots, measured pH and make-up time (Fe solution age), plugs and cycles, draw
+  and push rates, pressures, effluent pH, the ferrozine result and the ATP result.
+- **Check the log:** `python -m analysis.logcheck experiments/logs/<your log>.md` lists the required
+  fields that are still empty.
+- **ATP results:** process and judge them as in protocol 04, against the pre-coating reference.

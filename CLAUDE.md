@@ -48,10 +48,11 @@ Background: `README.md`, `docs/background.md` (hypotheses, literature), `docs/co
 2. Screenshots are not data. Record them with
    `python -m analysis.inbox mark <file> --status needs-export` and ask for the Empower peak-table export.
    Never type numbers read off a screenshot into `data/processed/`.
-3. Run `python -m analysis.ingest data/raw/<file> --step <label> --run-log <log>`. If the export format is new,
-   show the user the parsed table.
-4. Run `python -m analysis.atp_recovery data/processed/<file>.csv`. Add `--loq` and `--ref-pressure` once D5 is
-   decided.
+3. Run `python -m analysis.ingest data/raw/<file> --step <label> --run-log <log>`. Label the pre-coating
+   reference `--step reference`. For one export holding several conditions, repeat `--step TEXT=LABEL` (rows
+   whose sample name contains TEXT get LABEL). If the export format is new, show the user the parsed table.
+4. Run `python -m analysis.atp_recovery data/processed/<reference>.csv data/processed/<run>.csv` (several files
+   are joined). Add `--loq` and `--ref-pressure` once D5 is decided.
 5. Fill the run log's Processed files, Analysis and Outcome fields. Run `python -m analysis.logcheck <log>`
    and list the missing fields to the user once.
 6. Update `STATUS.md` (and the ledger, if ingest didn't). Commit on a `claude/` branch and push. Open a PR only

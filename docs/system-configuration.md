@@ -14,6 +14,9 @@ Answers from the user interview (2026-12-11). Items marked TBD are still open.
 | Mobile phase | **Unbuffered water** |
 | Flow rate | **0.2 mL/min** (100 µL loop sweeps out in ~30 s) |
 | Detection wavelength | TBD (ATP λmax ≈ 259 nm) |
+| System pressure at 0.2 mL/min, pre-coating | TBD (decision D5) |
+| ATP standard: salt form, concentration, injection volume | TBD (decision D3) |
+| Part numbers of the user-fitted needle and loop | TBD (decision D6) |
 
 ## Parts with the film (all PEEK, user-fitted)
 
@@ -55,7 +58,11 @@ flow cell.
   hydrophobic PEEK. It would recharge once the line is back in water and keep binding ATP.
   Hence the escalation steps in protocol 03.
 - At ~100 kDa the chains are long and multi-point bound, so they come off more slowly than
-  low-Mw chains. That favours **holding the cleaner in place** over brief contact; protocol 03
-  uses stop-flow holds for this reason.
+  low-Mw chains. That favours **holding the cleaner in place** over brief contact. Protocol 05
+  uses static holds for this reason, on the bench and in the in-system I-sequence. Protocol 03 uses
+  only moving plugs at pH 1 and 13: no static holds there unless static exposure is confirmed as
+  safe (ruling `PH_STATIC_EXTREME`, decision D1).
 - No spares and the user chose a **stepwise in-system clean**, mildest step first, with
-  an ATP check after every step (no off-instrument coupon screen for now).
+  an ATP check after every step (no off-instrument coupon screen for now). Since 2026-12-12 the
+  recommended route for the PEEK parts is the bench strip (protocol 05). The route is decision D4
+  ([`decisions.md`](decisions.md)).

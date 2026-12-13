@@ -1,8 +1,12 @@
 # Confidence assessment: does protocol 05 remove all the polymer?
 
-**These are judgment estimates from literature and mechanism, not measurements.** No cleaning has
-been run yet. The numbers exist so they can be challenged and replaced by data. Prepared
-2026-12-12 over four rounds of literature search (sources in `../literature/references.md`).
+**These are judgment estimates from literature and mechanism, not measurements.** No bench strip
+(protocol 05) has been run yet. In-system runs on 2026-12-12 (NaOH; SDS/NaOH → NaOH → citric acid;
+overnight water) did not restore the ATP peak. That was judged by eye from screenshots, not
+integrated (see [`../experiments/logs/2026-12-12_in-system-naoh-sds-citric.md`](../experiments/logs/2026-12-12_in-system-naoh-sds-citric.md)).
+They don't change the bench estimates below. The numbers exist so they can be challenged and replaced
+by data. Prepared 2026-12-12 over four rounds of literature search (sources in
+`../literature/references.md`).
 
 ## What "all the polymer" means here
 
@@ -14,7 +18,7 @@ recovery and tailing must also match the pre-coating reference (protocol 04).
 
 | Round | Finding | Consequence |
 |---|---|---|
-| 1 | I-Class system rated **pH 2–12**; PEEK rated resistant to 10–50 % NaOH up to 200 °C (Victrex) | 0.1 M NaOH in-system (protocol 03 step 2) is out of spec. Clean the PEEK parts **off the instrument**, where heat, time and strong base are allowed |
+| 1 | I-Class system rated **pH 2–12**; PEEK rated resistant to 10–50 % NaOH up to 200 °C (Victrex) | 0.1 M NaOH in-system (protocol 03 steps 1 and 4) is out of spec. Clean the PEEK parts **off the instrument**, where heat, time and strong base are allowed |
 | 1 | Waters' own polymer clean (WKB16167): NH₄OH, NH₄OH/IPA, acidified organic mix; I-Class listed | Use it, within spec, for the parts that can't come off (valve, flow cell, syringe, wash lines) |
 | 1 | PAH/PAA stripped from PES membranes with pH 3 / 3 M salt to near-pristine resistance, then recoated identically (Ilyas 2014, 2017). A PEM fully deconstructed by salt → surfactant → hypochlorite (Menne 2016) | Use several mechanisms in sequence, not one cleaner |
 | 1 | Orange II assay quantifies surface amines on polymers (Noel 2011); TBO does the same for carboxyls | Direct chemical verification of each polymer is possible (protocol 06) |

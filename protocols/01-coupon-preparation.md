@@ -1,5 +1,7 @@
 # 01 — Preparing PAA/PAH-coated PEEK coupons
 
+> **Parked (2026-12-13):** not part of the current plan; see [`../STATUS.md`](../STATUS.md).
+
 Goal: reproduce the deposit on PEEK pieces we can measure and sacrifice.
 
 ## Materials

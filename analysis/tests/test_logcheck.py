@@ -1,0 +1,94 @@
+import re
+from pathlib import Path
+
+import pytest
+
+from analysis.logcheck import log_values, main, missing_fields, template_fields
+
+ROOT = Path(__file__).resolve().parents[2]
+TEMPLATE = ROOT / "experiments" / "logs" / "TEMPLATE.md"
+NEXT_LOG = ROOT / "experiments" / "next-run" / "log.md"
+
+
+def _fill(text: str, keep_claude: bool = True) -> str:
+    """Replace every field placeholder with a value (optionally leave Claude's fields)."""
+    def repl(m):
+        if keep_claude and m.group(2).startswith("<filled by Claude"):
+            return m.group(0)
+        return f"{m.group(1)}: some value"
+    return re.sub(r"^(\s*- .+?):\s+(<.*)$", repl, text, flags=re.M)
+
+
+def _labels(kind):
+    return [f.label for f in template_fields(TEMPLATE) if f.kind == kind]
+
+
+def test_template_fields():
+    required = _labels("required")
+    assert len(required) >= 15
+    assert {"Date", "Operator", "Pressure at start, at method flow (psi)",
+            "pH of the standard (meter)"} <= set(required)
+    assert {"Verdict", "Next step", "Decision needed from you"} <= set(_labels("claude"))
+
+
+def test_template_itself_misses_everything():
+    assert missing_fields(TEMPLATE, TEMPLATE) == _labels("required")
+    assert missing_fields(TEMPLATE, TEMPLATE, final=True) == [
+        f.label for f in template_fields(TEMPLATE) if f.kind in ("required", "claude")]
+
+
+def test_filled_log_passes_and_final_needs_claude_fields(tmp_path):
+    log = tmp_path / "log.md"
+    log.write_text(_fill(TEMPLATE.read_text()))
+    assert missing_fields(log, TEMPLATE) == []
+    assert missing_fields(log, TEMPLATE, final=True) == _labels("claude")
+    log.write_text(_fill(TEMPLATE.read_text(), keep_claude=False))
+    assert missing_fields(log, TEMPLATE, final=True) == []
+
+
+def test_empty_values_and_absent_lines_are_missing(tmp_path):
+    text = _fill(TEMPLATE.read_text())
+    text = text.replace("- Date: some value", "- Date: (fill in)")
+    text = text.replace("- Operator: some value", "- Operator: TBD")
+    text = text.replace("- Column: some value", "- Column: ?")
+    text = text.replace("- Flow rate (mL/min): some value", "- Flow rate (mL/min):")
+    text = text.replace("- Wavelength (nm): some value\n", "")
+    log = tmp_path / "log.md"
+    log.write_text(text)
+    assert missing_fields(log, TEMPLATE) == [
+        "Date", "Operator", "Column", "Flow rate (mL/min)", "Wavelength (nm)"]
+
+
+def test_value_on_indented_lines_counts():
+    values = log_values("- Raw files (data/raw/...):\n  - a.csv\n  - b.csv\n- Date: x\n")
+    assert values["raw files (data/raw/...)"] == "- a.csv - b.csv"
+    assert values["date"] == "x"
+    assert log_values("- Raw files (data/raw/...):\n- Date: x\n")["raw files (data/raw/...)"] == ""
+
+
+def test_na_with_reason_counts_as_filled(tmp_path):
+    text = _fill(TEMPLATE.read_text()).replace(
+        "- Pressure at end, at method flow (psi): some value",
+        "- Pressure at end, at method flow (psi): n/a, run aborted")
+    log = tmp_path / "log.md"
+    log.write_text(text)
+    assert missing_fields(log, TEMPLATE) == []
+
+
+def test_cli_exit_codes(tmp_path, capsys):
+    log = tmp_path / "log.md"
+    log.write_text(_fill(TEMPLATE.read_text()))
+    assert main([str(log)]) == 0
+    assert "OK" in capsys.readouterr().out
+    assert main([str(log), "--final"]) == 1
+    assert "Verdict" in capsys.readouterr().out
+    assert main([str(tmp_path / "nope.md")]) == 2
+
+
+@pytest.mark.skipif(not NEXT_LOG.exists(), reason="experiments/next-run/log.md not written yet")
+def test_next_run_log_has_missing_fields(capsys):
+    assert main([str(NEXT_LOG)]) == 1
+    out = capsys.readouterr().out
+    assert "missing" in out
+    missing = missing_fields(NEXT_LOG, TEMPLATE)
+    assert missing and set(missing) <= set(_labels("required"))

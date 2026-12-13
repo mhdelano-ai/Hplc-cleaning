@@ -2,7 +2,7 @@
 
 Two kinds of entries live here:
 
-- **Open decisions (D1–D10).** These are yours to make, often with an answer from Waters. Claude never
+- **Open decisions (D1–D11).** These are yours to make, often with an answer from Waters. Claude never
   makes them. Claude can explain the options, draft questions and show what each choice would unlock.
 - **The decision log and verbatim answers.** What was decided, by whom, and on what evidence. Answers from
   Waters or anyone else are copied in word for word, so nobody has to remember them later.
@@ -34,6 +34,7 @@ precheck and updates `STATUS.md`.
 | D8 | Protocol 06 in-system variant uses HCl at pH 3 against protocol 03's rules | Protocol 06 in-system variant | You | Open |
 | D9 | Multivalent anions (citrate, phosphate) in-system while PAH may remain | Protocol 05 step I5; phosphate diagnostic | You | Open |
 | D10 | Detector left connected during a cleaner step | Any such step | You | Open (default: disconnect) |
+| D11 | A solvent that can swell PEEK (THF, dichloromethane, DMSO) in a plan | Any such step (none planned) | You | Open (not needed now) |
 
 ### D1 — pH limit for in-system injection plugs
 
@@ -155,6 +156,13 @@ precheck and updates `STATUS.md`.
 - The precheck marks a cleaner step planned with the detector connected as DEFER, with ruling
   `FLOWCELL_EXPOSURE` (a judgment ruling).
 - Default: disconnect it, as protocol 03 Setup 2 says.
+
+### D11 — Solvents that can swell PEEK
+
+- The compatibility doc warns: "THF, dichloromethane and DMSO can swell PEEK tubing and weaken fittings under
+  pressure; Waters advises caution with these in PEEK."
+- No current plan uses them. If one ever does, the precheck marks the step DEFER with ruling
+  `SWELLING_SOLVENT` (a judgment ruling).
 
 ## Decision log (newest first)
 

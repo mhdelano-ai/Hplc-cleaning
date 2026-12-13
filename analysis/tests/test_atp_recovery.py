@@ -1,31 +1,299 @@
+import csv
+import math
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
-from analysis.atp_recovery import compare
+from analysis.atp_recovery import (
+    CAVEAT, OUTPUT_COLUMNS, TIDY_COLUMNS, compare, main, outcome_line, parse_number,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+TEMPLATE = ROOT / "experiments" / "next-run" / "atp_results.csv"
 
 
-def _df(rows):
+def _old(rows):
+    """The pre-rebuild format: no sample_type column."""
     return pd.DataFrame(rows, columns=["step", "injection", "area", "tailing"])
 
 
-def test_recovery_and_pass_flag():
-    df = _df([
+def _full(rows):
+    cols = ["step", "sample_type", "injection", "area", "tailing", "peaks_in_window",
+            "pressure_psi"]
+    return pd.DataFrame(rows, columns=cols)
+
+
+REF = [
+    ("reference", "atp", 1, 100.0, 1.10, 1, 2000.0),
+    ("reference", "atp", 2, 101.0, 1.10, 1, 2000.0),
+    ("reference", "atp", 3, 99.0, 1.10, 1, 2000.0),
+    ("reference", "blank", 4, 0.0, None, None, 2000.0),
+]
+
+
+def _good_step(step="run01", **change):
+    rows = [
+        (step, "blank", 1, 50.0, None, None, 2050.0),  # before the first ATP: not judged
+        (step, "atp", 2, 98.0, 1.12, 1, 2050.0),
+        (step, "atp", 3, 97.0, 1.12, 1, 2050.0),
+        (step, "atp", 4, 99.0, 1.12, 1, 2050.0),
+        (step, "blank", 5, 0.0, None, None, 2050.0),
+    ]
+    return rows
+
+
+# --- backward compatibility (CSVs without sample_type) ---------------------------------------
+
+def test_old_format_recovery_values():
+    df = _old([
         ("reference", 1, 100.0, 1.10), ("reference", 2, 100.0, 1.10),
         ("baseline", 1, 60.0, 2.00), ("baseline", 2, 62.0, 2.10),
         ("step1", 1, 97.0, 1.15), ("step1", 2, 99.0, 1.15),
     ])
     out = compare(df).set_index("step")
+    assert list(out.reset_index().columns) == OUTPUT_COLUMNS
     assert out.loc["baseline", "recovery_pct"] == pytest.approx(61)
-    assert not out.loc["baseline", "pass"]
+    assert out.loc["baseline", "verdict"] == "FAIL"
+    assert "recovery" in out.loc["baseline", "failed"].split(";")
     assert out.loc["step1", "recovery_pct"] == pytest.approx(98)
-    assert out.loc["step1", "pass"]
+    assert out.loc["step1", "recovery_ok"] is True
+    assert out.loc["step1", "tailing_ok"] is True
+    assert out.loc["step1", "n_blank"] == 0
+
+
+def test_old_format_two_replicates_is_incomplete_not_pass():
+    df = _old([("reference", 1, 100.0, 1.1), ("s", 1, 99.0, 1.1), ("s", 2, 99.0, 1.1)])
+    row = compare(df, min_replicates=2).iloc[0]
+    assert row["verdict"] == "INCOMPLETE"  # no blank, pressure or split-peak data
+    assert set(row["not_checked"].split(";")) == {"blank", "pressure", "split_peak"}
 
 
 def test_high_tailing_fails_even_with_good_recovery():
-    df = _df([("reference", 1, 100.0, 1.0), ("s", 1, 100.0, 1.5)])
-    assert not compare(df).loc[0, "pass"]
+    out = compare(_old([("reference", 1, 100.0, 1.0), ("s", 1, 100.0, 1.5)]))
+    assert out.loc[0, "verdict"] == "FAIL"
+    assert out.loc[0, "tailing_ok"] is False
+    assert out.loc[0, "tailing_change_pct"] == pytest.approx(50)
 
 
 def test_needs_reference():
     with pytest.raises(ValueError, match="reference"):
-        compare(_df([("s", 1, 1.0, 1.0)]))
+        compare(_old([("s", 1, 1.0, 1.0)]))
+
+
+def test_tailing_is_optional():
+    df = pd.DataFrame({"step": ["reference", "s"], "area": [100.0, 100.0]})
+    row = compare(df).iloc[0]
+    assert row["tailing_ok"] is None
+    assert "tailing" in row["not_checked"]
+
+
+# --- full checks ---------------------------------------------------------------------------
+
+def test_full_pass():
+    row = compare(_full(REF + _good_step())).iloc[0]
+    assert row["verdict"] == "PASS", row.to_dict()
+    assert row["failed"] == "" and row["not_checked"] == ""
+    assert (row["n_atp"], row["n_blank"], row["ref_n"]) == (3, 2, 3)
+    assert row["recovery_pct"] == pytest.approx(98)
+    assert row["ref_rsd_pct"] == pytest.approx(1.0)
+    assert row["blank_ok"] is True  # the blank before ATP (area 50) is not judged
+
+
+def test_rsd_is_reported_not_judged():
+    rows = REF + [
+        ("s", "atp", 1, 60.0, 1.1, 1, 2000.0),
+        ("s", "atp", 2, 100.0, 1.1, 1, 2000.0),
+        ("s", "atp", 3, 140.0, 1.1, 1, 2000.0),
+        ("s", "blank", 4, 0.0, None, None, 2000.0),
+    ]
+    row = compare(_full(rows)).iloc[0]
+    assert row["area_rsd_pct"] == pytest.approx(40)
+    assert row["verdict"] == "PASS"
+
+
+def test_too_few_replicates_fails():
+    rows = REF + [r for r in _good_step() if r[2] != 4]
+    row = compare(_full(rows)).iloc[0]
+    assert row["replicates_ok"] is False
+    assert row["verdict"] == "FAIL"
+    assert "2 ATP injection(s) (min 3)" in outcome_line(row)
+
+
+@pytest.mark.parametrize("blank_area, loq, expected", [
+    (0.0, None, True), (math.nan, None, True), (3.0, None, None),
+    (3.0, 5.0, True), (5.0, 5.0, True), (6.0, 5.0, False),
+])
+def test_blank_after_atp(blank_area, loq, expected):
+    rows = REF + [r if r[2] != 5 else (*r[:3], blank_area, *r[4:]) for r in _good_step()]
+    row = compare(_full(rows), blank_loq=loq).iloc[0]
+    assert row["blank_ok"] is expected
+    verdict = {True: "PASS", None: "INCOMPLETE", False: "FAIL"}[expected]
+    assert row["verdict"] == verdict
+
+
+def test_blank_before_atp_only_is_not_checked():
+    rows = REF + [r for r in _good_step() if r[2] != 5]
+    row = compare(_full(rows), blank_loq=5.0).iloc[0]
+    assert row["blank_ok"] is None
+
+
+def test_without_injection_column_all_blanks_count():
+    df = _full(REF + _good_step()).drop(columns=["injection"])
+    row = compare(df, blank_loq=10.0).iloc[0]
+    assert row["blank_ok"] is False  # the early blank (area 50) now counts
+
+
+def test_pressure_check():
+    df = _full(REF + _good_step())
+    assert compare(df).iloc[0]["pressure_ok"] is True  # 2050 vs 2000
+    assert compare(df, ref_pressure=1500).iloc[0]["pressure_ok"] is False
+    assert compare(df, ref_pressure=1500, pressure_tol=50).iloc[0]["pressure_ok"] is True
+    row = compare(df.drop(columns=["pressure_psi"])).iloc[0]
+    assert row["pressure_ok"] is None and "pressure" in row["not_checked"]
+
+
+def test_split_peak():
+    rows = [r if r[2] != 3 else (*r[:5], 2, r[6]) for r in _good_step()]
+    row = compare(_full(REF + rows)).iloc[0]
+    assert row["split_peak_ok"] is False
+    assert "split_peak" in row["failed"]
+    row = compare(_full(REF + _good_step()).drop(columns=["peaks_in_window"])).iloc[0]
+    assert row["split_peak_ok"] is None
+
+
+def test_steps_keep_file_order_and_empty_steps_are_skipped():
+    rows = REF + _good_step("p03-1") + _good_step("run01") + [
+        ("2026-12-12_A", "atp", 1, None, None, None, None)]
+    out = compare(_full(rows))
+    assert out["step"].tolist() == ["p03-1", "run01"]
+    assert out.attrs["no_data_steps"] == ["2026-12-12_A"]
+
+
+def test_bad_sample_type_and_bad_numbers():
+    with pytest.raises(ValueError, match="sample_type"):
+        compare(_full(REF + [("s", "standard", 1, 1.0, 1.0, 1, 1.0)]))
+    df = pd.DataFrame({"step": ["reference", "s"], "area": ["1,000.5", "12a"]})
+    with pytest.raises(ValueError, match="'area'.*12a"):
+        compare(df)
+
+
+def test_text_numbers_with_thousands_separators():
+    df = pd.DataFrame({"step": ["reference", "s"], "sample_type": ["atp", "atp"],
+                       "area": ["1,000,000", "950,000.0"]})
+    assert compare(df).iloc[0]["recovery_pct"] == pytest.approx(95)
+
+
+@pytest.mark.parametrize("text, value", [
+    ("1,234.5", 1234.5), ("1234.5", 1234.5), (" 12 ", 12.0), ("-0.5", -0.5), ("1e3", 1000.0),
+    ("1,234,567", 1234567.0), (3, 3.0),
+])
+def test_parse_number(text, value):
+    assert parse_number(text) == pytest.approx(value)
+
+
+@pytest.mark.parametrize("text", ["", "  ", "-", "n/a", None])
+def test_parse_number_empty(text):
+    assert math.isnan(parse_number(text))
+
+
+@pytest.mark.parametrize("text", ["1,5", "12a", "1.2.3", "1,23"])
+def test_parse_number_unreadable(text):
+    assert parse_number(text) is None
+
+
+def test_outcome_line_format():
+    df = _old([("reference", 1, 100.0, 1.0), ("reference", 2, 100.0, 1.0),
+               ("run01", 1, 61.0, 1.45), ("run01", 2, 61.0, 1.45), ("run01", 3, 61.0, 1.45)])
+    line = outcome_line(compare(df).iloc[0])
+    assert line.startswith("run01: FAIL — recovery 61 % (min 95), tailing +45 % (±10); "
+                           "failed: recovery, tailing; not checked: blank, pressure, split_peak.")
+    assert line.endswith(CAVEAT)
+    assert "not proof the polymer is gone (protocol 06)" in line
+
+
+# --- the hand-entry template ---------------------------------------------------------------
+
+def test_template_layout():
+    with TEMPLATE.open(newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert list(rows[0].keys()) == TIDY_COLUMNS
+    numeric = ["area", "height", "tailing", "width_50", "rt_min", "peaks_in_window",
+               "pressure_psi"]
+    assert all(r[c] == "" for r in rows for c in numeric)
+    by_step = {}
+    for r in rows:
+        by_step.setdefault(r["step"], []).append((r["sample_type"], int(r["injection"])))
+    assert by_step["reference"].count(("blank", 4)) == 1
+    assert sum(1 for t, _ in by_step["reference"] if t == "atp") == 3
+    assert by_step["run01"][:5] == [("blank", 1), ("atp", 2), ("atp", 3), ("atp", 4),
+                                    ("blank", 5)]
+    assert by_step["run01"][5:] == [("atp", i) for i in range(6, 11)] + [("blank", 11)]
+    for step in ("2026-12-12_A", "2026-12-12_B", "2026-12-12_C"):
+        assert by_step[step] == [("atp", 1)]
+
+
+@pytest.mark.parametrize("as_text", [True, False])
+def test_template_says_no_numbers_yet(as_text):
+    df = (pd.read_csv(TEMPLATE, dtype=str, keep_default_na=False) if as_text
+          else pd.read_csv(TEMPLATE))
+    with pytest.raises(ValueError, match="no numbers yet"):
+        compare(df)
+
+
+def test_cli_on_template_prints_message_not_traceback(capsys):
+    assert main([str(TEMPLATE)]) == 2
+    err = capsys.readouterr().err
+    assert "no numbers yet" in err
+    assert "Traceback" not in err
+
+
+def test_filled_template_copy(tmp_path):
+    df = pd.read_csv(TEMPLATE, dtype=str, keep_default_na=False)
+    fill = {("reference", "1"): "100", ("reference", "2"): "102", ("reference", "3"): "98",
+            ("run01", "2"): "60", ("run01", "3"): "61", ("run01", "4"): "62",
+            ("run01", "1"): "0", ("run01", "5"): "0"}
+    for (step, inj), area in fill.items():
+        df.loc[(df["step"] == step) & (df["injection"] == inj), "area"] = area
+    out = compare(df)
+    assert out["step"].tolist() == ["run01"]
+    assert out.iloc[0]["recovery_pct"] == pytest.approx(61)
+    assert out.iloc[0]["verdict"] == "FAIL"
+    assert out.attrs["no_data_steps"] == ["2026-12-12_A", "2026-12-12_B", "2026-12-12_C"]
+
+
+# --- CLI -----------------------------------------------------------------------------------
+
+def test_cli_several_files_and_output(tmp_path, capsys):
+    ref = tmp_path / "SYNTHETIC_ref.csv"
+    run = tmp_path / "SYNTHETIC_run.csv"
+    _full(REF).to_csv(ref, index=False)
+    _full(_good_step()).to_csv(run, index=False)
+    out = tmp_path / "data" / "processed" / "summary.csv"
+    assert main([str(ref), str(run), "-o", str(out), "--root", str(tmp_path)]) == 0
+    text = capsys.readouterr().out
+    assert "run01: PASS — recovery 98 % (min 95)" in text
+    assert CAVEAT in text
+    assert pd.read_csv(out)["verdict"].tolist() == ["PASS"]
+
+
+def test_cli_relative_paths_resolve_against_root(tmp_path, capsys):
+    (tmp_path / "data" / "processed").mkdir(parents=True)
+    _full(REF + _good_step()).to_csv(tmp_path / "data/processed/SYNTHETIC_x.csv", index=False)
+    assert main(["data/processed/SYNTHETIC_x.csv", "--root", str(tmp_path)]) == 0
+    assert "run01: PASS" in capsys.readouterr().out
+
+
+def test_cli_refuses_output_in_data_raw(tmp_path, capsys):
+    src = tmp_path / "SYNTHETIC_x.csv"
+    _full(REF + _good_step()).to_csv(src, index=False)
+    (tmp_path / "data" / "raw").mkdir(parents=True)
+    rc = main([str(src), "-o", "data/raw/out.csv", "--root", str(tmp_path)])
+    assert rc == 2
+    assert "read-only" in capsys.readouterr().err
+    assert not (tmp_path / "data" / "raw" / "out.csv").exists()
+
+
+def test_cli_missing_file(tmp_path, capsys):
+    assert main(["nope.csv", "--root", str(tmp_path)]) == 2
+    assert "not found" in capsys.readouterr().err

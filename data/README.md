@@ -1,9 +1,53 @@
 # Data
 
-- `raw/` — instrument exports exactly as saved. Never edit; name files
-  `YYYY-MM-DD_<protocol>_<description>.<ext>`.
-- `processed/` — tidy CSVs derived from raw data (see protocol 02 for columns).
+## `raw/`: files exactly as saved
 
-`processed/SYNTHETIC_example_coupon_screen.csv` contains **made-up numbers** to
-demonstrate the analysis script. It is not experimental data; delete it once real
-results exist.
+- **Never edit or delete a file here.** Adding new files is fine.
+- Name files `YYYY-MM-DD_<protocol>_<description>.<ext>`, e.g.
+  `2026-12-15_04-verification_run01_peaks.csv`.
+- For Claude, a guard hook (`.claude/hooks/guard.py`) enforces this. It denies edits, moves and
+  deletes in `raw/`, and allows saving a new file.
+
+## `ledger.csv` and the inbox
+
+[`ledger.csv`](ledger.csv) records how each raw file was handled: one row per file, with its status,
+the processed file and the run log.
+
+```
+python -m analysis.inbox
+```
+
+lists every raw file that is **not** in the ledger (unhandled), and the ledger rows still open.
+
+| Status | Meaning |
+|---|---|
+| `processed` | A tidy CSV exists in `processed/` |
+| `needs-export` | A screenshot, or a file that can't be parsed. Ask for the Empower export |
+| `needs-review` | Needs a person to look at it |
+| `ignored` | Kept, but not used. The note says why |
+
+To set a status by hand:
+`python -m analysis.inbox mark data/raw/FILE --status STATUS [--processed P] [--run-log L] [--note N]`.
+
+## `processed/`: tidy CSVs derived from raw data
+
+- ATP tests (protocol 04): build them with
+  `python -m analysis.ingest data/raw/FILE.csv --step LABEL`. This also updates the ledger. Columns
+  are listed in protocol 04.
+- Coupon screens (protocol 02, parked): columns are listed in protocol 02.
+
+## Screenshots are not data
+
+- A screenshot goes in `raw/` like any other file, with status `needs-export` in the ledger.
+- **Never digitize a screenshot into `processed/`.** Ask for the Empower peak-table export instead.
+- Numbers read off a screenshot by eye can go in a run log, marked as eye estimates. They never count
+  toward a verdict.
+
+## Made-up and modelled data
+
+- **`SYNTHETIC`** in a file name means made-up demo data, e.g.
+  `processed/SYNTHETIC_example_coupon_screen.csv`, which demonstrates the analysis script. Delete it
+  once real results exist.
+- **`SIMULATED`** in a file name means model predictions (`analysis/simulate_cleaning.py`,
+  `docs/simulation.md`).
+- Neither is a result.

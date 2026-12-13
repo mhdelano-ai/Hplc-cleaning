@@ -71,6 +71,8 @@ GLOBAL_RANGES = {
 
 # Earlier matrix sequence (experiments/matrix.csv before the 2026-12-12 revision of
 # protocol 03), delivered by slow push. The revised sequence is not modelled.
+# matrix.csv is now experiments/plans/protocol-03.csv (rewritten for the revised
+# protocol 03). C01-C05 are cleaner IDs in experiments/simulation_parameters.csv.
 SEQUENCE = (("C01", 10), ("C02", 10), ("C04", 5), ("C05", 5))
 
 
