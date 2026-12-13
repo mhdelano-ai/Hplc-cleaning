@@ -158,17 +158,22 @@ Found via Consensus search; read the full papers before relying on specific numb
 
 ## To find
 
+Where an item feeds an open decision, it names it ([`../docs/decisions.md`](../docs/decisions.md)).
+
 - Fe²⁺ + persulfate rate constant (≈ 20–30 M⁻¹ s⁻¹, from memory) and sulfate-radical lifetime
   in 0.1 M persulfate (≈ 20 µs): UNVERIFIED, used in protocol 03. Ferrozine method: Stookey (1970).
 - 316 stainless steel with 0.1 M persulfate / 10 mM FeSO₄ / 0.1 M ascorbic or nitric acid at room
   temperature: no source yet. A compatibility chart rates ammonium persulfate "B" on 316L.
-- Source for the pH 1–13 injection-plug limit used in protocol 03.
+  **Feeds D2.**
+- Source for the pH 1–13 injection-plug limit used in protocol 03. **Feeds D1** (ruling
+  `PH_PLUG_1_13`).
 
 - Waters I-Class: confirm pH 2–12 on the spec sheet (PDF unavailable 2026-12-12); stator and
   rotor-seal materials (not found in round 4); whether the FL rotor seal is sold separately;
-  PEEK needle/loop part numbers.
+  PEEK needle/loop part numbers. **Feeds D1, D2 and D6.** The questions are in
+  [`../docs/waters-questions.md`](../docs/waters-questions.md).
 - Removal of polyelectrolytes from PEEK specifically: still not found (searched 2026-12-12).
   Closest analogue is non-ionic PES (refs 9, 11). This is the main gap in
   `docs/confidence-assessment.md`.
 - Original Orange II and TBO assay conditions (dye concentration, times): read Noel 2011 and
-  Yue 2024 before running protocol 06.
+  Yue 2024 before running protocol 06. **Feeds protocol 06.**

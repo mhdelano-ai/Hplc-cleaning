@@ -1,0 +1,12 @@
+step,solution,location,delivery,count,duration_min,temp_c,detector,route,note
+0,WATER,bench,push,1,,,,p05-bench,"Remove needle, loop and tubing; label and photograph. Flush each part with 5 mL water. Then protocol 06 (AO7 + TBO) on loop and tubing: the coated positive control."
+B1,NAOH_1M,bench,soak,3,60,60,,p05-bench,"Bulk strip. Push, then soak 1 h. Repeat 3 times (3 h total)."
+B2,SDS_NAOH,bench,soak,2,30,60,,p05-bench,"Surfactant. Push, then soak 30 min. Repeat once."
+B2-rinse,NAOH_0P1M,bench,push,1,,,,p05-bench,"Push 5 mL 0.1 M NaOH without SDS before any water, so SDS and polymer leave while PAH is still neutral."
+B2-water,WATER,bench,push,1,,,,p05-bench,Push 10 mL water.
+B3,NAOCL_0P5PCT,bench,soak,3,120,,,p05-bench,"Oxidant, room temperature. Push, then soak 6 h, refreshing every 2 h. Never acidify. Parts with metal you cannot remove: skip B3 or limit it to 30 min, and rinse immediately."
+B3-water,WATER,bench,push,1,,,,p05-bench,"Push 10 mL water, then continue until KI-starch paper shows no chlorine and the effluent is neutral."
+B4,NACL_3M_PH3,bench,soak,2,30,,,p05-bench,"Acid + salt. Push, then soak 30 min. Repeat once."
+B4-water,WATER,bench,push,1,,,,p05-bench,Push 10 mL water.
+B5,IPA_WATER_FA,bench,soak,1,30,,,p05-bench,"Organic. Push, then soak 30 min."
+B5-water,WATER,bench,push,1,,,,p05-bench,"Push 10 mL water until the effluent is neutral. Then step 6 (protocol 06 on loop and tubing) and step 7 (store wet)."

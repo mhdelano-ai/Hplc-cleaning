@@ -1,0 +1,7 @@
+step,solution,location,delivery,count,duration_min,temp_c,detector,route,note
+W,WATER,in-system,flush,1,30,,connected,run01,"Water at 0.2 mL/min for at least 30 min, until the TUV baseline is flat. Write down when the TUV went on and when the baseline was flat. Record the pressure."
+S1,WATER,in-system,inject,1,,,connected,run01,Blank (water).
+S2,ATP_STD,in-system,inject,3,,,connected,run01,"ATP ×3. Fresh standard at the same concentration and injection volume as the pre-coating reference. Run time at least 5 min."
+S3,WATER,in-system,inject,1,,,connected,run01,Blank (water): does ATP come back after an ATP injection?
+O1,ATP_STD,in-system,inject,5,,,connected,run01,"Optional: ATP ×5 in a row. Does the tail shrink?"
+O2,WATER,in-system,inject,1,,,connected,run01,Optional blank (water).

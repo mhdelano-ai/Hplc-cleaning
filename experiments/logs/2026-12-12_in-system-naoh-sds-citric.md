@@ -1,5 +1,16 @@
 # Run log: 2026-12-12 — In-system 0.1 M NaOH, then SDS/NaOH → NaOH → 10 % citric acid; ATP test
 
+> **Update 2026-12-13: superseded items.** Next items 3 (NaCl injection) and 4 (phosphate / medronic
+> acid) in the first list, and item 4 (~10 mM NaCl in the mobile phase) in the second list, were
+> written before protocol 03 was revised the same evening. They now conflict with its hard rules 1–2
+> and with "The pump only ever pumps water". **Don't run them.** The precheck of
+> `experiments/plans/2026-12-12_proposed-next.csv` returns BLOCK. The remaining items became Run 01
+> (`experiments/next-run/`), except first-list item 5 (one more 0.1 M NaOH cycle), which waits on
+> ruling `PH_PLUG_1_13` (decision D1), and item 6 (the bench strip), which is the route choice
+> (decision D4). The citric acid advice under Deviations is out of date too: any in-system citric
+> acid now needs ruling `MULTIVALENT_WHILE_PAH` (decision D9). Nothing below this box has been
+> changed except the superseded marks, the citric acid mark and the pointer to the new plan file.
+
 - Operator: (fill in)
 - Protocol: 03 (in-system cleaning, modified sequence) + 04 (ATP test)
 - Condition(s):
@@ -46,8 +57,10 @@ The area estimates are rough. Integrate both in Empower out to 3–5 min before 
 
 ## Deviations / issues
 - 10 % citric acid (~pH 1.7, estimated) is below the instrument's pH 2 limit
-  (docs/compatibility-and-safety.md). Use ≤ 5 % next time, or measure pH.
-- Sequence differs from experiments/matrix.csv (SDS/NaOH and citric acid are not steps there).
+  (docs/compatibility-and-safety.md). Use ≤ 5 % next time, or measure pH. *(2026-12-13: not a plan.
+  Any in-system citric acid now needs ruling MULTIVALENT_WHILE_PAH, decision D9, and "≤ 5 % keeps
+  pH ≥ 2" has no source: UNVERIFIED. See top.)*
+- Sequence differs from experiments/matrix.csv (now experiments/plans/protocol-03.csv) (SDS/NaOH and citric acid are not steps there).
 - Not recorded: pH of solutions and effluent, flush volume and solvent between citric acid and the
   ATP test, pressure, blank injections, replicate ATP injections, run date of trace A.
 
@@ -63,8 +76,8 @@ The area estimates are rough. Integrate both in Empower out to 3–5 min before 
 - Next:
   1. Blank (water) injection: is the raised baseline system bleed?
   2. ATP ×3–5 in a row: does the tail shrink (site saturation)?
-  3. Inject 0.5–1 M NaCl, then ATP: tail gone → electrostatic (PAH).
-  4. Inject phosphate buffer (or medronic acid), then ATP: tail gone but not with NaCl → metal sites.
+  3. Inject 0.5–1 M NaCl, then ATP: tail gone → electrostatic (PAH). *(superseded 2026-12-13; see top)*
+  4. Inject phosphate buffer (or medronic acid), then ATP: tail gone but not with NaCl → metal sites. *(superseded 2026-12-13; see top)*
   5. One more 0.1 M NaOH cycle, then ATP: does shape A return?
   6. If PAH is confirmed, move the needle, loop and tubing to the bench strip (protocol 05).
 
@@ -100,5 +113,5 @@ Next (adds to the list above):
 2. Blank, ATP ×3, blank, run back to back: is C reproducible, and does ATP show up in the blank?
 3. Integrate A, B, C and the reference in Empower with the same baseline settings, out to 3–5 min.
 4. Diagnostic only (not a method change): repeat ATP with ~10 mM NaCl in the mobile phase. If the
-   second hump disappears, the binding is electrostatic.
+   second hump disappears, the binding is electrostatic. *(superseded 2026-12-13; see top)*
 5. Measure the pH of the ATP standard.

@@ -1,0 +1,5 @@
+"SampleName","Vial","Inj","Sample Set Name","Date Acquired","Channel","Name","RT","Area","% Area","Height","USP Tailing","Width @ 50%"
+"Cond A ATP after NaOH","1:A,2","1","ATP_1212_NaOH","12/12/2026 11:20:40 AM EST","TUV ChA 259nm","ATP","0.185","152,880","100.00","15,700","1.71","0.1402"
+"Cond B ATP after SDS-NaOH-citric","1:A,2","1","ATP_1212_SDScit","12/12/2026 4:02:13 PM EST","TUV ChA 259nm","ATP","0.186","97,410","100.00","6,900","2.65","0.1941"
+"Cond C ATP after overnight water","1:A,2","1","ATP_1212_overnight","12/12/2026 11:55:51 PM EST","TUV ChA 259nm","ATP","0.185","131,060","72.10","13,870","1.48","0.1255"
+"Cond C ATP after overnight water","1:A,2","1","ATP_1212_overnight","12/12/2026 11:55:51 PM EST","TUV ChA 259nm","","0.505","50,710","27.90","2,420","1.93","0.2204"

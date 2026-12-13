@@ -13,7 +13,8 @@ each polymer on the inner wall:
 | Toluidine Blue O (TBO) | Carboxyl groups → **PAA** (PEEK end groups give a small background) | TBO at pH 10 | pH 10 NaOH | 50 % acetic acid; A₆₃₃ | Yue 2024, Kay 2024 (paired AO7/TBO assays) |
 
 Take the dye concentrations and times from the cited papers. Both dyes bind 1:1 to ionised
-groups.
+groups. Read them first: see "To find" in
+[`../literature/references.md`](../literature/references.md) (Noel 2011, Yue 2024).
 
 ## Sensitivity (estimate, UNVERIFIED)
 
@@ -34,13 +35,23 @@ groups.
    solution.
 4. Run these together every time:
    - **Negative control:** a new piece of the same PEEK tubing, same length. This sets the
-     background from dye held by bare PEEK.
+     background from dye held by bare PEEK. Keep this piece clean: use it only as the control,
+     and never run a cleaner through it (decision D6; protocol 05 Materials).
    - **Positive control:** the coated part before cleaning (protocol 05 step 0).
 5. Convert to pmol/cm² with a calibration line of dye in desorption solution.
 
 **Pass:** ≤ negative control + 3 SD (n ≥ 3 reads), **and** ≤ 2 % of the positive control.
 
 ## In-system variant (valve, flow cell): screen plus plateau test
+
+> **Don't run this variant yet (open decision D8).** It conflicts with protocol 03's rules in three
+> places:
+> - The pH 3 water (HCl) mobile phase: protocol 03 hard rule 1 ("No chloride anywhere") and "The pump
+>   only ever pumps water".
+> - The 1 % NH₄OH mobile phase in step 4: "The pump only ever pumps water".
+> - The I2–I7 round from protocol 05 in step 5: its I5 (citric acid) waits on decision D9.
+>
+> Decide D8 first ([`../docs/decisions.md`](../docs/decisions.md)).
 
 Bare stainless oxide is positively charged at pH 3, so it can hold AO7 with no polymer present (a
 false positive). There is no clean-steel reference, so judge by **whether the signal keeps falling

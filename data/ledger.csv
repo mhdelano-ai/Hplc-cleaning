@@ -1,0 +1,3 @@
+raw_file,status,processed_file,run_log,date,note
+data/raw/2026-12-12_04-verification_atp-overlay-naoh-vs-sds-naoh-citric_screenshot.png,needs-export,,experiments/logs/2026-12-12_in-system-naoh-sds-citric.md,2026-12-13,"Empower screenshot; export the peak table (Run 01, part A)"
+data/raw/2026-12-12_04-verification_atp-after-overnight-water-flush_screenshot.png,needs-export,,experiments/logs/2026-12-12_in-system-naoh-sds-citric.md,2026-12-13,"Empower screenshot; export the peak table (Run 01, part A)"

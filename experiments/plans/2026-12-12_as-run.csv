@@ -1,0 +1,10 @@
+step,solution,location,delivery,count,duration_min,temp_c,detector,route,note
+A,NAOH_0P1M,in-system,plug,,30,,,as-run,"Condition A: ""after extensive 0.1 M NaOH injections"". Each drawn at 10 µL/min for 200 µL, then pushed at 5 µL/min for 30 min. Number of injections, pH and detector state not recorded."
+A-test,ATP_STD,in-system,inject,1,,,connected,as-run,"Trace A (blue). Run date of trace A not recorded. Blanks and replicates not recorded."
+B1,SDS_NAOH,in-system,plug,,30,,,as-run,"Condition B: ""0.1 M NaOH + 1 % SDS"". Same draw and push as A. Number of plugs not recorded."
+B2,NAOH_0P1M,in-system,plug,,30,,,as-run,"Condition B: ""→ 0.1 M NaOH""."
+B3,CITRIC_10PCT,in-system,plug,,30,,,as-run,"Condition B: ""→ 10 % citric acid"" (about pH 1.7, estimated, not measured)."
+B-rinse,WATER,in-system,flush,,,,,as-run,"Solution assumed WATER (the DI water mobile phase); the actual rinse solvent was not recorded. Run log: ""Not recorded: ... flush volume and solvent between citric acid and the ATP test""."
+B-test,ATP_STD,in-system,inject,1,,,connected,as-run,"Trace B (black): lower peak, long slow tail."
+C,WATER,in-system,flush,1,,,,as-run,"Condition C: ""after flowing DI water overnight"". Flow rate and time not recorded."
+C-test,ATP_STD,in-system,inject,1,,,connected,as-run,"Trace C: sharp first peak, then a second broad hump. The TUV had just been switched on (warm-up drift)."

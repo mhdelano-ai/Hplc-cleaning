@@ -1,7 +1,9 @@
 # 02 — Cleaning screen on coupons
 
+> **Parked (2026-12-13):** not part of the current plan; see [`../STATUS.md`](../STATUS.md).
+
 Goal: rank candidate cleaners by % film removed and time to removal, on PEEK, before
-anything touches the instrument. Conditions are in `experiments/matrix.csv`.
+anything touches the instrument. Conditions are in the candidates table below.
 
 ## Candidates (first pass)
 
@@ -20,7 +22,8 @@ anything touches the instrument. Conditions are in `experiments/matrix.csv`.
 
 1. Triplicate coupons per condition, plus untreated and uncoated controls.
 2. Expose in **flow** (syringe pump, flow linear velocity similar to the instrument
-   clean) or static soak, as set in the matrix. Time points: 5, 15, 30, 60 min.
+   clean) or static soak, chosen per condition and recorded in the run log. Time points:
+   5, 15, 30, 60 min.
 3. After exposure: water rinse 3 × 1 min, dry under N₂.
 4. Measure residual signal (fluorescence of tracer on coupon; or contact angle, ATR-FTIR,
    N 1s by XPS on flat pieces). Optionally also measure released tracer in the cleaner.

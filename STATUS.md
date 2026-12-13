@@ -1,0 +1,113 @@
+# Status
+
+**Last updated:** 2026-12-13 (repo rebuild, before Run 01).
+Read this first. Claude updates it at the end of every session that changes something; you can edit it any
+time.
+
+## Where things stand
+
+A residue of the deliberate coating (an uncured PAH/PAA film, 10 bilayers) is still in the flow path.
+Working assumption (you, 2026-12-12): only PAH remains. Protocol 06 (TBO) would confirm it.
+
+On 2026-12-12 three in-system attempts did not bring back the ATP peak:
+- **A:** 0.1 M NaOH.
+- **B:** SDS/NaOH → NaOH → 10 % citric acid. The peak was lower, with a long tail.
+- **C:** overnight water. The peak split into two populations.
+
+Those results are eyeball readings of screenshots. No integrated numbers are in the repo, and neither is the
+pre-coating reference.
+
+There are two routes for the PEEK parts (decision D4), and neither can start yet:
+- the bench strip (protocol 05) needs new tubing (D6). Its in-system half (the I-sequence for the valve and
+  flow cell) isn't a checked plan yet; its citric acid step waits on D9, and the protocol 06 check of the
+  valve and flow cell waits on D8;
+- in-system protocol 03 needs answers on the pH limit and reagents (D1, D2).
+
+## Next action (yours)
+
+1. **Merge the rebuild branch `claude/funny-ride-0n70uc` into `main`** (ask Claude to open the PR). Until it is
+   merged, a session started from `main` doesn't see this file, the tools or the guard hook
+   ([`docs/MANUAL.md`](docs/MANUAL.md), section 0). If you are reading this on `main`, this step is done:
+   start at 2. (Claude: drop this item in the first session after the merge.)
+2. **Run 01: data recovery and ATP baseline.** Follow [`experiments/next-run/README.md`](experiments/next-run/README.md).
+   - Only water and ATP go through the instrument; the precheck says PASS.
+   - About 30 min at the Empower PC, plus about 1.5 h at the instrument.
+
+At the same time, at your desk:
+- **D1, D2:** review the Waters email (a Gmail draft; text in [`docs/waters-questions.md`](docs/waters-questions.md))
+  and send it.
+- **D6:** order the new 0.010 in ID PEEK tubing (two pieces suggested). Tell Claude which needle and loop are
+  fitted.
+- **D3:** find the pre-coating ATP reference in Empower. This is Run 01, part A.
+
+## Flow-path state
+
+| Item | State | Source |
+|---|---|---|
+| PEEK needle (10 µL), loop (100 µL), tubing to the TUV (≈ 59 cm, 0.010 in ID) | Original coated parts, installed. No spares | `docs/system-configuration.md` |
+| Last thing through the flow path | ATP injections after an overnight water flush, 2026-12-12. Anything since? **To confirm** | Run log 2026-12-12 |
+| Recorded in-system since the coating | 0.1 M NaOH; 1 % SDS in 0.1 M NaOH; 10 % citric acid (≈ pH 1.7, estimated; below the instrument's pH 2); water | Run log 2026-12-12 |
+| Not recorded in-system since the coating | Persulfate, iron, nitric acid, NaOCl, chloride salts or HCl. The coating itself used poly(allylamine hydrochloride). Anything else? **To confirm** | Run log 2026-12-12; `README.md` |
+| Column | None (flow injection, union) | `docs/system-configuration.md` |
+
+## Waiting on (follow-ups)
+
+| What | Since | Blocks | Follow-up |
+|---|---|---|---|
+| Waters answers W1–W7 | Draft only, not sent | D1, D2, so protocol 03 steps 1–4 | Once sent: check after a week. Claude can search Gmail for the reply if you ask |
+| New 0.010 in PEEK tubing | Not ordered | D6, so protocol 06, so the bench strip | When ordered, note the expected date here |
+| Pre-coating ATP reference | Not located | D3, so every ATP verdict | Run 01, part A. If it can't be found, the options are under D3 |
+| Your answers on D5 (LOQ, pressure, RSD rule, "change") | — | Complete ATP verdicts | After Run 01 |
+
+## Critical path
+
+```
+Run 01 (numbers + reference) ──► D4: choose the route
+   (a) bench strip: tubing arrives ─► protocol 06 on the coated parts (step 0) ─► protocol 05 B1–B5
+       ─► protocol 06 ─► reinstall ─► protocol 04 ATP test
+       while the parts are out: write and precheck experiments/plans/protocol-05-insystem.csv
+       (I5 needs D9) ─► I-sequence on the valve and flow cell ─► protocol 06 in-system variant (needs D8)
+   (b) in-system: Waters answers + D1/D2 rulings ─► protocol 03 step 1 ─► ATP test ─► steps 2–4 ─► ATP test ─► step 5
+```
+
+Route (a) also needs: the protocol 06 dye conditions read from the cited papers (D4), D9 for the I5 citric
+acid step, D10 if the detector stays connected during it, and D8 for the in-system dye check.
+
+The confidence assessment names protocol 06 data (on the coated parts and after the first B1–B5 round) as the
+next real gain. Route (a) gets there.
+
+## Open decisions
+
+All are explained in [`docs/decisions.md`](docs/decisions.md).
+- **D1** pH limit for plugs (2–12 or 1–13)
+- **D2** reagents for Waters
+- **D3** the pre-coating reference
+- **D4** the route
+- **D5** protocol 04 numbers
+- **D6** orders
+- **D7** chloride-free diagnostic?
+- **D8** protocol 06 in-system variant vs protocol 03's rules
+- **D9** multivalent anions while PAH remains
+- **D10** detector during cleaner steps
+- **D11** solvents that swell PEEK (none planned)
+
+## Inbox
+
+`python -m analysis.inbox` shows two open items: the 2026-12-12 screenshots need Empower exports (Run 01,
+part A).
+
+## History
+
+- **2026-12-11:** interview. System facts recorded.
+- **2026-12-12:** literature rounds 1–4; protocols 05 (bench strip) and 06 (dye assays); confidence assessment;
+  in-system runs A, B and C; protocol 03 revised for a PAH-only residue.
+- **2026-12-13:** repo rebuilt around the "always-on agents" ideas, without infrastructure:
+  - memory files: this file, `docs/decisions.md`, and run-log fields that capture what can't be looked up later
+  - the pre-run check (`analysis/precheck.py`) and rulings
+  - the data inbox (`data/ledger.csv`, `analysis/inbox.py`) and the ingest and log-check tools
+  - a guard hook for Claude
+  - the manual (`docs/MANUAL.md`)
+  - the Run 01 packet
+  - two review rounds (code, safety, a cold-start walkthrough of the manual); 722 tests pass
+  - the Waters questions saved as a Gmail draft (no recipient, not sent)
+  - on your OK: the safety doc's "pH 3 / 3 M NaCl candidate" bullet marked bench only; the rebuild PR opened

@@ -1,0 +1,69 @@
+# Run log: YYYY-MM-DD — Run 01: data recovery and ATP baseline
+
+Pre-filled copy of `experiments/logs/TEMPLATE.md` for Run 01 (instructions:
+`experiments/next-run/README.md`). Fill it **during** the run: these are the facts nobody can look up
+later. Replace every `<...>` placeholder; write `n/a` and the reason if a field doesn't apply (a bare `n/a`
+or `-` counts as empty). Check it with `python -m analysis.logcheck experiments/next-run/log.md`. After the
+run, Claude moves it to `experiments/logs/YYYY-MM-DD_run-01_atp-baseline.md`, points the ledger rows to the
+new path and checks it again with `--final`.
+
+## Run
+- Date: <required: YYYY-MM-DD>
+- Operator: <required>
+- Plan file and precheck result: experiments/next-run/plan.csv, PASS (2026-12-13)
+- Protocol(s) and repo commit: 04 (Run 01 packet); Claude adds the commit when it files this log
+- Parts in the flow path: <required: needle, loop and tubing installed; anything removed or replaced>
+- Last thing through the flow path before today: <required: per the repo, ATP injections after an overnight water flush on 2026-12-12; confirm or correct>
+
+## Instrument state
+- Mobile phase, needle wash, purge, seal wash: <required: e.g. water, water, water, water>
+- Column: <required: e.g. none, union in place>
+- Flow rate (mL/min): <required>
+- TUV switched on at (time): <required: HH:MM>
+- Baseline flat at (time): <required: HH:MM>
+- Wavelength (nm): <required>
+- Detector connected during cleaner steps: no cleaner steps today
+- Lab temperature (°C): <optional>
+- Pressure at start, at method flow (psi): <required: before the first injection; Claude uses it in the ATP comparison>
+- Pressure at end, at method flow (psi): <required>
+
+## ATP standard
+- ATP salt form, supplier and lot: <required: e.g. disodium salt, supplier, lot>
+- Concentration and injection volume: <required: and whether they match the pre-coating reference>
+- Made up at (date, time): <required>
+- pH of the standard (meter): <required: must be 2–12; if not, don't inject it and tell Claude>
+
+## Solutions (one row per solution; measure pH with a meter)
+
+| Code (experiments/solutions.csv) | Lot | Made up (date, time) | pH measured | Used until (time) | Notes |
+|---|---|---|---|---|---|
+| | | | | | |
+
+## Steps (one row per step, as run)
+
+| Time | Plan step | Solution | Plugs / cycles / injections | Draw / push rate | Pressure (psi) | Effluent pH | Notes |
+|---|---|---|---|---|---|---|---|
+| | | | | | | | |
+
+## Ferrozine check (only if iron was used)
+
+| Sample | Colour or A562 | Water blank | 10 µM Fe standard |
+|---|---|---|---|
+| | | | |
+
+## Data
+- Empower project and sample set (name or ID): <required>
+- Processing method and integration end (min): <required: same method as the reference; end at least 5 min>
+- Raw files (data/raw/...): <required: file names, or "uploaded to Claude", or the branch they are on>
+- 12-12 conditions A, B, C in the export: <optional: the sample name, sample set or Injection Id of each, or "not exported">
+- Processed files (data/processed/...): <filled by Claude>
+- Analysis command and result: <filled by Claude>
+
+## Observations and deviations
+
+<Anything unexpected: pressure changes, bubbles, leaks, a step done differently from the plan, and why.>
+
+## Outcome (filled by Claude after the analysis; you check it)
+- Verdict: <filled by Claude: PASS / FAIL / INCOMPLETE per protocol 04, with recovery % and tailing change>
+- Next step: <filled by Claude: one step, taken from the protocols and STATUS.md>
+- Decision needed from you: <filled by Claude: none, or the decision and its ID in docs/decisions.md>
