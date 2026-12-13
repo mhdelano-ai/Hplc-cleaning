@@ -28,6 +28,10 @@ There are two routes for the PEEK parts (decision D4), and neither can start yet
 1. **Run 01: data recovery and ATP baseline.** Follow [`experiments/next-run/README.md`](experiments/next-run/README.md).
    - Only water and ATP go through the instrument; the precheck says PASS.
    - About 30 min at the Empower PC, plus about 1.5 h at the instrument.
+   - **Open proposal (D3):** add a neutral marker (adenosine, or caffeine) to the sample set, as a same-day
+     reference that doesn't depend on the system's history. Draft: `experiments/plans/run01-neutral-marker.csv`
+     (precheck PASS). If you say yes, Claude updates the packet and the tools first (about 25 min more at the
+     instrument). Until then the packet stays as it is.
 
 At the same time, at your desk:
 - **D1, D2:** review the Waters email (a Gmail draft; text in [`docs/waters-questions.md`](docs/waters-questions.md))
@@ -108,3 +112,5 @@ part A).
   - the Waters questions saved as a Gmail draft (no recipient, not sent)
   - on your OK: the safety doc's "pH 3 / 3 M NaCl candidate" bullet marked bench only; the rebuild PR opened
   - the rebuild merged into `main` (mhdelano-ai/hplc-cleaning PR 5); the Run 01 precheck re-run: still PASS
+  - your doubt that the system was ever fresh for ATP (recorded under D3); neutral-marker proposal drafted
+    (catalog rows, plan, references), not yet in the Run 01 packet

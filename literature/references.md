@@ -156,6 +156,25 @@ Found via Consensus search; read the full papers before relying on specific numb
   others: UNVERIFIED at the 0.5 % / room temperature used here, but well inside both.
   https://www.victrex.com/-/media/downloads/technical-guides/victrex_chemical_resistance_en_us.pdf
 
+## Neutral markers (proposed 2026-12-13, D3)
+
+Catalog rows `ADENOSINE_STD` and `CAFFEINE_STD` in `experiments/solutions.csv`; draft plan
+`experiments/plans/run01-neutral-marker.csv`.
+- Sigma-Aldrich product information sheet A9251, adenosine: pKa 3.5 and 12.5; extinction
+  15.4 mM⁻¹ cm⁻¹ at 259 nm in 0.01 M phosphate, pH 7. Read from a search result on 2026-12-13, not
+  from the sheet itself.
+  https://b2b.sigmaaldrich.com/deepweb/assets/sigmaaldrich/product/documents/201/630/a9251pis.pdf
+- Cavaluzzi, M. J. & Borer, P. N. (2004). Revised UV extinction coefficients for nucleoside-5'-
+  monophosphates and unpaired DNA and RNA. Nucleic Acids Res. 32, e13. Older nucleotide extinction
+  coefficients are too large by up to 7 %. So equimolar ATP and adenosine absorbing the same is
+  UNVERIFIED: measure both in a cuvette. https://pubmed.ncbi.nlm.nih.gov/14722228/
+- Waters application note 720004137 (2011), "ACQUITY UPLC I-Class: assessing carryover in UPLC-UV
+  analysis". Caffeine is used as a probe "to ensure that no sample is being trapped in the system".
+  Quoted from a search summary: the page returned 503 on 2026-12-13 and was not read. UNVERIFIED.
+  https://www.waters.com/nextgen/en/library/application-notes/2011/acquity-uplc-i-class-assessing-carryover-uplc-uv-analysis.html
+- Caffeine conjugate-acid pKa about 0.6 and absorbance maximum near 273 nm: from memory, no source
+  yet. UNVERIFIED.
+
 ## To find
 
 Where an item feeds an open decision, it names it ([`../docs/decisions.md`](../docs/decisions.md)).

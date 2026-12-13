@@ -83,6 +83,15 @@ precheck and updates `STATUS.md`.
     tubing piece kept as the protocol 06 negative control (D6).
   - (c) No reference: report Run 01 and later runs relative to Run 01. That shows a trend only; no run
     can PASS.
+- **Your note (2026-12-13):** "I'm not sure the system was ever completely fresh for an ATP injection."
+  So even a reference that is found may not show a clean flow path. (ATP is an anion, so it may have
+  stuck to metal sites before the coating too: UNVERIFIED.)
+- **Claude's proposal (2026-12-13), for you to decide:** add a neutral marker to every ATP test, as a
+  same-day internal reference next to the old ATP one (not instead of ATP: a neutral molecule can't see
+  PAH). Adenosine, equimolar to the ATP, is preferred because it has the same chromophore; caffeine is
+  the alternative. Draft plan: `experiments/plans/run01-neutral-marker.csv` (precheck PASS). Catalog:
+  `ADENOSINE_STD`, `CAFFEINE_STD`. Before a run, the ingest and recovery tools need a "marker" sample
+  type, and the Run 01 packet needs updating.
 
 ### D4 — Route for the PEEK parts after Run 01
 
