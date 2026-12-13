@@ -4,8 +4,9 @@ Input: one or more tidy CSVs (made by `python -m analysis.ingest`, or typed into
 experiments/next-run/atp_results.csv). Several files are joined. Columns, in this order:
     step, sample_type, injection, area, height, tailing, width_50, rt_min, peaks_in_window,
     pressure_psi, sample_name, run_date, sample_set, notes, source_file
-Required: step, area. sample_type is atp or blank; a file without the column counts as all atp.
-Rows with step == "reference" are the pre-coating runs from this system (decision D3).
+Required: step, area. sample_type is atp, blank or marker; a file without the column counts as
+all atp. Rows with step == "reference" are the pre-coating runs from this system (decision D3).
+Marker rows (caffeine, the neutral marker of Run 01; decision D3) never enter the ATP checks.
 
 Checks per step (protocol 04 pass criteria; thresholds are the proposed values, decision D5):
     recovery    mean ATP area >= recovery_min % of the reference mean
@@ -19,6 +20,9 @@ Checks per step (protocol 04 pass criteria; thresholds are the proposed values, 
 Area RSD (step and reference) is reported, not judged (D5: how to read "within reference RSD").
 Verdict: FAIL if any check fails; else INCOMPLETE if any check could not be made; else PASS.
 An ATP-test PASS is never "polymer removed": pair it with protocol 06.
+Marker (caffeine) rows are reported per step, not judged (no criteria yet): injections, area and
+RSD, tailing, width at 50 %, split peak, the blank after the marker (between the last marker and
+the first ATP injection), and same-day ATP-to-marker ratios of area, tailing and width.
 A step with no ATP area is skipped: "<step>: no ATP areas yet (skipped)." if it has ATP rows,
 "<step>: only blank rows (check the sample names, or ingest with --type TEXT=atp)." if it has
 only blank rows.
@@ -52,7 +56,8 @@ NUMERIC_COLUMNS = [
     "pressure_psi",
 ]
 REQUIRED_COLUMNS = {"step", "area"}
-SAMPLE_TYPES = ("atp", "blank")
+SAMPLE_TYPES = ("atp", "blank", "marker")
+MARKER_WORD = "caffeine"  # the neutral marker of Run 01 (decision D3)
 
 RECOVERY_MIN_PCT = 95.0
 TAILING_TOL_PCT = 10.0
@@ -125,7 +130,7 @@ def _prepare(df: pd.DataFrame) -> pd.DataFrame:
         )
         bad = sorted(set(df["sample_type"]) - set(SAMPLE_TYPES))
         if bad:
-            raise ValueError(f"sample_type must be atp or blank; got {bad}")
+            raise ValueError(f"sample_type must be atp, blank or marker; got {bad}")
     for col in NUMERIC_COLUMNS:
         if col in df.columns:
             df[col] = to_numeric(df[col], col)
@@ -161,6 +166,11 @@ def _blank_check(step_rows: pd.DataFrame, loq: float | None) -> tuple[bool | Non
     inj = _col(step_rows, "injection")
     if inj is not None and inj.notna().all() and len(atp):
         blanks = blanks[blanks["injection"] > atp["injection"].min()]
+    return _judge_blanks(blanks, loq)
+
+
+def _judge_blanks(blanks: pd.DataFrame, loq: float | None) -> tuple[bool | None, str]:
+    """(ok, reason not checked) for these blank rows: clean = area 0, or area <= loq."""
     if blanks.empty:
         return None, ""
     results = []
@@ -209,7 +219,8 @@ def compare(
     Steps without any ATP area are left out. result.attrs["no_data_steps"] names those with ATP
     rows but no ATP area yet; result.attrs["blank_only_steps"] names those with blank rows and
     no ATP rows at all (often an ATP sample whose name made ingest take it as a blank);
-    result.attrs["skipped_steps"] lists both as (step, "no_data" | "blank_only") in file order.
+    result.attrs["skipped_steps"] lists them as (step, "no_data" | "blank_only" | "marker_only")
+    in file order ("marker_only": marker rows but no ATP rows; see marker_summary).
     """
     df = _prepare(df)
     if df["area"].notna().sum() == 0:
@@ -242,7 +253,11 @@ def compare(
         atp = atp_rows[atp_rows["area"].notna()]
         n_blank = int((rows_step["sample_type"] == "blank").sum())
         if atp.empty:
-            skipped.append((step, "blank_only" if atp_rows.empty and n_blank else "no_data"))
+            if atp_rows.empty and (rows_step["sample_type"] == "marker").any():
+                why = "marker_only"
+            else:
+                why = "blank_only" if atp_rows.empty and n_blank else "no_data"
+            skipped.append((step, why))
             continue
         area_mean = float(atp["area"].mean())
         recovery = 100 * area_mean / ref_area
@@ -308,6 +323,10 @@ def skipped_lines(summary: pd.DataFrame) -> list[str]:
         if why == "blank_only":
             lines.append(f"{step}: only blank rows (check the sample names, or ingest with "
                          "--type TEXT=atp).")
+        elif why == "marker_only":
+            lines.append(f"{step}: {MARKER_WORD} (marker) rows but no ATP rows (marker lines "
+                         "below; if an ATP sample was taken as the marker, ingest with "
+                         "--type TEXT=atp).")
         else:
             lines.append(f"{step}: no ATP areas yet (skipped).")
     return lines
@@ -315,6 +334,102 @@ def skipped_lines(summary: pd.DataFrame) -> list[str]:
 
 def _fmt(x: float, spec: str) -> str:
     return "n/a" if pd.isna(x) else format(x, spec)
+
+
+MARKER_COLUMNS = [
+    "step", "n_marker", "marker_area_mean", "marker_area_rsd_pct", "marker_tailing_mean",
+    "marker_width_mean", "marker_split", "marker_blank_ok", "marker_blank_why",
+    "atp_to_marker_area", "atp_to_marker_tailing", "atp_to_marker_width",
+]
+MARKER_NOTE = (f"Marker ({MARKER_WORD}): reported, not judged. ATP-to-marker ratios are a same-day "
+               "comparison (D3); ATP may tail a little more than caffeine with no binding at all "
+               "(it diffuses more slowly), and the area ratio is about 1 only if the two "
+               "solutions absorb the same at the detector wavelength (cuvette check).")
+
+
+def _ratio(a: float, b: float) -> float:
+    return a / b if not (pd.isna(a) or pd.isna(b) or b == 0) else math.nan
+
+
+def marker_summary(df: pd.DataFrame, blank_loq: float | None = None) -> pd.DataFrame:
+    """One row per step that has marker rows (file order); empty if there are none.
+
+    marker_split: True if any marker injection has more than one peak in the window (None if
+    peaks_in_window is empty). marker_blank_ok: blanks after the first marker injection and
+    before the first ATP injection (all blanks after the marker if the step has no ATP), judged
+    like the ATP blank (0 or <= loq); None if there are none, or injection numbers are missing.
+    """
+    df = _prepare(df)
+    rows = []
+    for step, rows_step in df.groupby("step", sort=False):
+        marker = rows_step[(rows_step["sample_type"] == "marker") & rows_step["area"].notna()]
+        if not (rows_step["sample_type"] == "marker").any():
+            continue
+        atp = rows_step[(rows_step["sample_type"] == "atp") & rows_step["area"].notna()]
+        peaks = _col(marker, "peaks_in_window")
+        split = (None if peaks is None or peaks.dropna().empty
+                 else bool((peaks.dropna() > 1).any()))
+        blank_ok, blank_why = None, ""
+        inj = _col(rows_step, "injection")
+        if inj is not None and inj.notna().all() and len(marker):
+            blanks = rows_step[(rows_step["sample_type"] == "blank")
+                               & (rows_step["injection"] > marker["injection"].min())]
+            if len(atp):
+                blanks = blanks[blanks["injection"] < atp["injection"].min()]
+            blank_ok, blank_why = _judge_blanks(blanks, blank_loq)
+            if blank_ok is None and not blank_why and (blanks["area"] > 0).any():
+                blank_why = "a peak, and no LOQ yet (D5)"
+        elif len(marker):
+            blank_why = "no injection numbers"
+        m_area, m_tail = _mean(marker["area"]), _mean(_col(marker, "tailing"))
+        m_width = _mean(_col(marker, "width_50"))
+        rows.append({
+            "step": step,
+            "n_marker": len(marker),
+            "marker_area_mean": m_area,
+            "marker_area_rsd_pct": _rsd(marker["area"]),
+            "marker_tailing_mean": m_tail,
+            "marker_width_mean": m_width,
+            "marker_split": split,
+            "marker_blank_ok": blank_ok,
+            "marker_blank_why": blank_why,
+            "atp_to_marker_area": _ratio(_mean(atp["area"]), m_area),
+            "atp_to_marker_tailing": _ratio(_mean(_col(atp, "tailing")), m_tail),
+            "atp_to_marker_width": _ratio(_mean(_col(atp, "width_50")), m_width),
+        })
+    out = pd.DataFrame(rows, columns=MARKER_COLUMNS)
+    for c in ("marker_split", "marker_blank_ok"):
+        out[c] = out[c].astype(object)
+    return out
+
+
+def marker_lines(msum: pd.DataFrame) -> list[str]:
+    """One line per marker_summary row, then MARKER_NOTE; empty if there are no marker rows."""
+    if msum.empty:
+        return []
+    yes_no = {True: "yes", False: "no", None: "n/a"}
+    lines = []
+    for _, r in msum.iterrows():
+        if r["n_marker"] == 0:
+            lines.append(f"{r['step']}: {MARKER_WORD} (marker) rows but no marker areas yet.")
+            continue
+        if r["marker_blank_ok"] is True:
+            blank = "clean"
+        elif r["marker_blank_ok"] is False:
+            blank = "a peak above the LOQ"
+        else:
+            blank = "not checked" + (f" ({r['marker_blank_why']})" if r["marker_blank_why"]
+                                     else " (no blank between the marker and ATP)")
+        lines.append(
+            f"{r['step']}: {MARKER_WORD} (marker) {r['n_marker']} injections, area "
+            f"{_fmt(r['marker_area_mean'], '.4g')} (RSD {_fmt(r['marker_area_rsd_pct'], '.1f')} %), "
+            f"tailing {_fmt(r['marker_tailing_mean'], '.2f')}, width at 50 % "
+            f"{_fmt(r['marker_width_mean'], '.3g')}, split peak {yes_no[r['marker_split']]}; "
+            f"blank after the marker: {blank}; ATP/marker: area "
+            f"{_fmt(r['atp_to_marker_area'], '.2f')}, tailing "
+            f"{_fmt(r['atp_to_marker_tailing'], '.2f')}, width "
+            f"{_fmt(r['atp_to_marker_width'], '.2f')}.")
+    return lines + [MARKER_NOTE]
 
 
 def outcome_line(
@@ -414,8 +529,9 @@ def main(argv: list[str] | None = None) -> int:
         for p in paths:
             if not p.exists():
                 raise ValueError(f"file not found: {p}")
+        data = read_tidy(paths)
         summary = compare(
-            read_tidy(paths),
+            data,
             recovery_min=args.recovery_min,
             tailing_tol=args.tailing_tol,
             blank_loq=args.loq,
@@ -423,6 +539,7 @@ def main(argv: list[str] | None = None) -> int:
             pressure_tol=args.pressure_tol,
             min_replicates=args.min_replicates,
         )
+        mlines = marker_lines(marker_summary(data, blank_loq=args.loq))
         out_path = None
         if args.output:
             out_path = _resolve(args.output, root).resolve()
@@ -443,6 +560,10 @@ def main(argv: list[str] | None = None) -> int:
         print(outcome_line(row, args.recovery_min, args.tailing_tol, args.min_replicates))
     for line in skipped_lines(summary):
         print(line)
+    if mlines:
+        print()
+        for line in mlines:
+            print(line)
     if out_path is not None:
         print(f"\nwrote {out_path}")
     return 0

@@ -158,8 +158,8 @@ Found via Consensus search; read the full papers before relying on specific numb
 
 ## Neutral markers (proposed 2026-12-13, D3)
 
-Catalog rows `ADENOSINE_STD` and `CAFFEINE_STD` in `experiments/solutions.csv`; draft plan
-`experiments/plans/run01-neutral-marker.csv`.
+Catalog rows `ADENOSINE_STD` and `CAFFEINE_STD` in `experiments/solutions.csv`. Caffeine is in Run 01
+(`experiments/next-run/plan.csv`, steps M1 and M2; your decision of 2026-12-13, D3).
 - Sigma-Aldrich product information sheet A9251, adenosine: pKa 3.5 and 12.5; extinction
   15.4 mM⁻¹ cm⁻¹ at 259 nm in 0.01 M phosphate, pH 7. Read from a search result on 2026-12-13, not
   from the sheet itself.

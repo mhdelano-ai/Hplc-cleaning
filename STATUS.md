@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-13 (rebuild merged into `main`; before Run 01).
+**Last updated:** 2026-12-13 (caffeine marker added to Run 01; before Run 01).
 Read this first. Claude updates it at the end of every session that changes something; you can edit it any
 time.
 
@@ -26,13 +26,11 @@ There are two routes for the PEEK parts (decision D4), and neither can start yet
 ## Next action (yours)
 
 1. **Run 01: data recovery and ATP baseline.** Follow [`experiments/next-run/README.md`](experiments/next-run/README.md).
-   - Only water and ATP go through the instrument; the precheck says PASS.
-   - About 30 min at the Empower PC, plus about 1.5 h at the instrument.
-   - **Open proposal (D3):** add a neutral marker (adenosine, or caffeine) to the sample set, as a same-day
-     reference that doesn't depend on the system's history. Draft: `experiments/plans/run01-neutral-marker.csv`
-     (precheck PASS). Caffeine to match your ATP (Na2ATP anhydrous, 28 µg/mL, 259 nm): 25 µg/mL at 259 nm
-     in the same method (check both in a cuvette). If you say yes, Claude updates the packet and the tools first (about 25 min more at the
-     instrument). Until then the packet stays as it is.
+   - Only water, caffeine and ATP go through the instrument; the precheck says PASS.
+   - About 30 min at the Empower PC, plus about 2 h at the instrument.
+   - New (your decision, D3): a **caffeine marker**, 25 µg/mL in water, in the ATP method at 259 nm. It is a
+     same-day reference that doesn't depend on the system's history. Sample set 1 is now blank, caffeine ×3,
+     blank, ATP ×3, blank.
 
 At the same time, at your desk:
 - **D1, D2:** review the Waters email (a Gmail draft; text in [`docs/waters-questions.md`](docs/waters-questions.md))
@@ -117,3 +115,5 @@ part A).
     (catalog rows, plan, references), not yet in the Run 01 packet
   - your method recorded: 259 nm, ATP 28 µg/mL, disodium salt anhydrous (D3, part); caffeine match computed and
     sourced (`literature/references.md`, "Neutral markers")
+  - your decision (D3): caffeine added to Run 01 (plan steps M1, M2; README, log, hand-entry sheet);
+    ingest and atp_recovery learned the "marker" sample type (caffeine reported, never judged)

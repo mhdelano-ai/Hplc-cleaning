@@ -19,9 +19,13 @@
   solvent peaks) are left out of area and peaks_in_window. Use --peak ATP only when the export
   names the ATP peak and also integrates a separately named system/solvent peak.
 - A blank that is in the export but has no integrated peak gets area 0 and peaks_in_window 0.
-- sample_type: --type TEXT=atp|blank first; else a sample-type column if present; else the
-  sample name: "blank", "water" or "blk" -> blank (even if the name also has "atp"; a warning
-  is printed that names --type 'TEXT=atp'), anything else -> atp.
+- sample_type: --type TEXT=atp|blank|marker first; else a sample-type column if present; else
+  the sample name: "blank", "water" or "blk" -> blank (even if the name also has "atp" or
+  "caffeine"; a warning is printed that names --type), else "caffeine" (or "caf" as a word) ->
+  marker, the neutral marker (decision D3; a warning if the name also has "atp"), anything
+  else -> atp.
+- With --peak NAME, a marker injection's area is its peaks named like the marker ("caffeine"
+  or "caf") plus unnamed peaks; ATP and blank injections use the NAME peak as described above.
 - Empower summary rows (Mean, Std. Dev., % RSD, ...) are dropped, but only when they have no
   injection number. A row with an injection number is never dropped ("Std" is a standard).
 - Injection numbers that are all present and unique within a step are kept (rows sorted by
@@ -37,21 +41,21 @@
   data/processed/<raw file stem>.csv. Records the file in data/ledger.csv (status processed).
 
 Usage:
-    python -m analysis.ingest data/raw/FILE.csv --step LABEL [--type TEXT=atp|blank]
+    python -m analysis.ingest data/raw/FILE.csv --step LABEL [--type TEXT=atp|blank|marker]
         [--pressure PSI] [--out PATH] [--peak NAME] [--no-ledger] [--run-log PATH]
 
 --step LABEL labels every row (e.g. reference, run01, p03-1, 2026-12-12_A). For a file that holds
 several conditions, give --step TEXT=LABEL once per condition: rows whose sample name, sample set
 or date acquired contains TEXT (case-insensitive) get LABEL; a plain --step LABEL then labels the
 rest. A row that matches two TEXTs is an error; a TEXT that matches nothing gets a warning.
---type TEXT=atp or TEXT=blank (repeatable) sets the sample type of rows whose SAMPLE NAME
+--type TEXT=atp, TEXT=blank or TEXT=marker (repeatable) sets the sample type of rows whose SAMPLE NAME
 contains TEXT (case-insensitive). It overrides the type read from the name, e.g. for an ATP
 sample already acquired as "Cond C ATP after overnight water": --type 'overnight=atp'. A row
 that matches TEXTs of both types is an error; a TEXT that matches nothing gets a warning.
 --pressure PSI is the run log's "Pressure at start" at method flow (protocol 04, instrument
 step 4). It is written into pressure_psi of every row that has none. It is for one run: a file
 with several steps is refused. The end pressure stays in the run log.
-After writing, ingest prints the number of ATP and blank injections per step: check them.
+After writing, ingest prints the number of ATP, blank (and marker) injections per step: check them.
 """
 
 from __future__ import annotations
@@ -80,7 +84,8 @@ EXPORT_COLUMNS = ("Sample Set Name, Sample Name, Injection Id (or Date Acquired)
 OWN_STEPS_MSG = "this file carries its own step labels; run ingest without --step"
 OWN_TYPES_MSG = ("--type: this file carries its own sample types (sample_type column); run "
                  "ingest without --type")
-SAMPLE_TYPES = ("atp", "blank")
+SAMPLE_TYPES = ("atp", "blank", "marker")
+MARKER_WORD = "caffeine"  # the neutral marker of Run 01 (decision D3)
 REFUSED_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif", ".pdf",
 }
@@ -122,6 +127,7 @@ _UNIT_SUFFIX = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]\s*$")
 _COMMA_NUMBER = re.compile(r"^[+-]?\d+,\d+([eE][+-]?\d+)?$")
 _EURO_THOUSANDS = re.compile(r"^[+-]?\d{1,3}(\.\d{3})+,\d+$")
 _BLANK_NAME = re.compile(r"blank|water|blk")
+_MARKER_NAME = re.compile(r"caffeine|\bcaf\b")
 # Date Acquired: a time zone at the end ("EST", "UTC+1", "+01:00", "Z") is set aside.
 _TZ_SUFFIX = re.compile(r"(?:\s+[A-Za-z]{2,5}|\s*(?:UTC|GMT)?[+-]\d{1,2}(?::?\d{2})?|(?<=\d)Z)$")
 _DATE_FORMATS = {  # date order -> formats; a time of day is always needed
@@ -265,9 +271,16 @@ def _names_blank(sample_name: str) -> bool:
     return bool(_BLANK_NAME.search(sample_name.lower()))
 
 
+def _names_marker(sample_name: str) -> bool:
+    return bool(_MARKER_NAME.search(sample_name.lower()))
+
+
 def _infer_type(sample_name: str) -> str:
-    """blank|water|blk in the name -> blank (even with 'atp' in it); anything else -> atp."""
-    return "blank" if _names_blank(sample_name) else "atp"
+    """blank|water|blk in the name -> blank (even with 'atp' or 'caffeine' in it); else
+    caffeine|caf -> marker; anything else -> atp."""
+    if _names_blank(sample_name):
+        return "blank"
+    return "marker" if _names_marker(sample_name) else "atp"
 
 
 def _parse_steps(step: str | list[str] | None) -> tuple[list[tuple[str, str]], str | None]:
@@ -289,7 +302,7 @@ def _parse_steps(step: str | list[str] | None) -> tuple[list[tuple[str, str]], s
 
 
 def _parse_types(types: str | list[str] | None) -> list[tuple[str, str]]:
-    """--type TEXT=atp|blank (repeatable) -> [(TEXT, type)]."""
+    """--type TEXT=atp|blank|marker (repeatable) -> [(TEXT, type)]."""
     if not types:
         return []
     out = []
@@ -297,7 +310,7 @@ def _parse_types(types: str | list[str] | None) -> list[tuple[str, str]]:
         text, sep, kind = s.rpartition("=")
         text, kind = text.strip(), kind.strip().lower()
         if not sep or not text or kind not in SAMPLE_TYPES:
-            raise IngestError(f"--type {s!r}: use TEXT=atp or TEXT=blank")
+            raise IngestError(f"--type {s!r}: use TEXT=atp, TEXT=blank or TEXT=marker")
         out.append((text, kind))
     return out
 
@@ -546,14 +559,6 @@ def tidy(
                 (*TEXT_PASSTHROUGH, "step", "sample_type", "peak_name")}
         where = f"{text['sample_name'] or 'unnamed sample'} (data row {g[0] + 1})"
         peak_rows = [i for i in g if not math.isnan(num("area", i))]
-        if peak:
-            named = [i for i in peak_rows if raw.at[i, "peak_name"].strip().lower() == want]
-            unnamed = [i for i in peak_rows if not raw.at[i, "peak_name"].strip()]
-            sel = [i for i in peak_rows if i in named or i in unnamed]
-            main_rows = named or unnamed
-        else:
-            named = sel = main_rows = peak_rows
-        main = max(main_rows, key=lambda i: num("area", i)) if main_rows else None
         given_peaks = [num("peaks_in_window", i) for i in g
                        if not math.isnan(num("peaks_in_window", i))]
         pressures = [num("pressure_psi", i) for i in g if not math.isnan(num("pressure_psi", i))]
@@ -561,7 +566,6 @@ def tidy(
         inj_ids = [parse_number(raw.at[i, "injection_id"]) for i in g] if "injection_id" in cols \
             else []
         inj_ids = [v for v in inj_ids if v is not None and math.isfinite(v)]
-        heights = [num("height", i) for i in sel if not math.isnan(num("height", i))]
 
         # step
         inj_id_text = raw.at[g[0], "injection_id"].strip() if "injection_id" in cols else ""
@@ -593,7 +597,8 @@ def tidy(
         elif stype not in SAMPLE_TYPES:
             inferred = "blank" if "blank" in stype else _infer_type(text["sample_name"])
             if stype:
-                warnings.append(f"{where}: sample type {text['sample_type']!r} is not atp/blank; "
+                warnings.append(f"{where}: sample type {text['sample_type']!r} is not "
+                                "atp/blank/marker; "
                                 f"using {inferred} (from the sample name)")
             if inferred == "blank" and "atp" in text["sample_name"].lower():
                 example = shlex.quote(text["sample_name"].strip() + "=atp")
@@ -601,7 +606,32 @@ def tidy(
                                 "taken as a blank. If it is an ATP injection, ingest again with "
                                 "--type 'TEXT=atp' (TEXT: part of the sample name, e.g. "
                                 f"--type {example}).")
+            elif inferred == "blank" and _names_marker(text["sample_name"]):
+                example = shlex.quote(text["sample_name"].strip() + "=marker")
+                warnings.append(f"{where}: the name has both '{MARKER_WORD}' and blank/water/blk; "
+                                "taken as a blank. If it is a marker injection, ingest again with "
+                                f"--type 'TEXT=marker' (e.g. --type {example}).")
+            elif inferred == "marker" and "atp" in text["sample_name"].lower():
+                example = shlex.quote(text["sample_name"].strip() + "=atp")
+                warnings.append(f"{where}: the name has both 'atp' and '{MARKER_WORD}'; taken as "
+                                "the marker. If it is an ATP injection, ingest again with --type "
+                                f"'TEXT=atp' (e.g. --type {example}).")
             stype = inferred
+
+        # peaks: with --peak, ATP and blank rows use the named peak (plus unnamed peaks);
+        # marker rows use peaks named like the marker (plus unnamed peaks)
+        if peak:
+            def wanted(i: int) -> bool:
+                name = raw.at[i, "peak_name"].strip().lower()
+                return bool(_MARKER_NAME.search(name)) if stype == "marker" else name == want
+            named = [i for i in peak_rows if wanted(i)]
+            unnamed = [i for i in peak_rows if not raw.at[i, "peak_name"].strip()]
+            sel = [i for i in peak_rows if i in named or i in unnamed]
+            main_rows = named or unnamed
+        else:
+            named = sel = main_rows = peak_rows
+        main = max(main_rows, key=lambda i: num("area", i)) if main_rows else None
+        heights = [num("height", i) for i in sel if not math.isnan(num("height", i))]
 
         # area and peak count
         if tidy_input:
@@ -615,12 +645,15 @@ def tidy(
             area, n_peaks = 0.0, 0  # a blank in the export with no integrated peak
         else:
             area, n_peaks = math.nan, 0
+            what = f"{MARKER_WORD} (marker)" if stype == "marker" else "ATP"
             if peak and peak_rows:
-                warnings.append(f"{where}: no peak named {peak!r}; area left empty")
+                named_as = f"like {MARKER_WORD!r}" if stype == "marker" else repr(peak)
+                warnings.append(f"{where}: no peak named {named_as}; area left empty")
             else:
-                warnings.append(f"{where}: ATP injection with no integrated peak; area left "
-                                "empty. Check it was injected; if the peak is truly absent, "
-                                "the recovery is 0.")
+                warnings.append(f"{where}: {what} injection with no integrated peak; area left "
+                                "empty. Check it was injected"
+                                + ("." if stype == "marker"
+                                   else "; if the peak is truly absent, the recovery is 0."))
         if peak and not named and sel and stype == "atp":
             warnings.append(f"{where}: no peak named {peak!r}; area from unnamed peaks only")
 
@@ -744,11 +777,16 @@ def _order_injections(table: pd.DataFrame, had_numbers: bool, warnings: list[str
 
 
 def step_counts(table: pd.DataFrame) -> list[str]:
-    """One line per step: number of ATP and blank injections (and how many have no area)."""
+    """One line per step: number of ATP and blank injections (and how many have no area).
+
+    Marker injections are counted too, on steps that have any."""
     lines = []
     for step_label, part in table.groupby("step", sort=False):
         bits = []
-        for stype, word in (("atp", "ATP"), ("blank", "blank")):
+        kinds = [("atp", "ATP"), ("blank", "blank")]
+        if (part["sample_type"] == "marker").any():
+            kinds.append(("marker", f"{MARKER_WORD} (marker)"))
+        for stype, word in kinds:
             rows = part[part["sample_type"] == stype]
             empty = int(rows["area"].isna().sum())
             bits.append(f"{len(rows)} {word}" + (f" ({empty} with no area)" if empty else ""))
@@ -882,7 +920,7 @@ def main(argv: list[str] | None = None) -> int:
                              "matched in sample name, sample set, date acquired and Injection "
                              "Id). Not for a "
                              "file with its own step column.")
-    parser.add_argument("--type", action="append", dest="types", metavar="TEXT=atp|blank",
+    parser.add_argument("--type", action="append", dest="types", metavar="TEXT=atp|blank|marker",
                         help="sample type of rows whose sample name contains TEXT (repeatable; "
                              "ignores case; overrides the type read from the name). Not for a "
                              "file with its own sample_type column.")

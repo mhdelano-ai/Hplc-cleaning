@@ -96,6 +96,71 @@ def test_sample_type_inference(name, expected):
     assert _infer_type(name) == expected
 
 
+@pytest.mark.parametrize("name, expected", [
+    # the caffeine neutral marker of Run 01 (decision D3)
+    ("Caffeine 25", "marker"), ("caffeine std", "marker"), ("CAF 1", "marker"), ("caf", "marker"),
+    ("Cafeteria", "atp"),
+    # blank|water|blk still wins: the blank after the marker must stay a blank
+    ("Blank after caffeine", "blank"), ("Caffeine in water", "blank"),
+    ("ATP caffeine mix", "marker"),
+])
+def test_marker_inference(name, expected):
+    assert _infer_type(name) == expected
+
+
+RUN01_MARKER = """Sample Name,Inj,Area,USP Tailing,Peak Name
+Blank 1,1,0,,
+Caffeine 25,2,150000,1.2,
+Caffeine 25,3,151000,1.2,
+Caffeine 25,4,149000,1.2,
+Blank 2,5,0,,
+ATP std,6,160000,1.4,
+ATP std,7,161000,1.4,
+ATP std,8,159000,1.4,
+Blank 3,9,0,,
+"""
+
+
+def test_marker_rows_are_typed_and_counted(tmp_path):
+    from analysis.ingest import step_counts
+    t, warnings = _tidy_text(tmp_path, RUN01_MARKER, step="run01")
+    assert t["sample_type"].tolist() == (["blank"] + ["marker"] * 3 + ["blank"] + ["atp"] * 3
+                                         + ["blank"])
+    assert step_counts(t) == ["run01: 3 ATP, 3 blank, 3 caffeine (marker)"]
+    # steps without marker rows keep the old line
+    t2, _ = _tidy_text(tmp_path, "Sample Name,Inj,Area\nATP,1,5\nBlank,2,0\n", step="s")
+    assert step_counts(t2) == ["s: 1 ATP, 1 blank"]
+
+
+def test_type_marker_option_and_name_warnings(tmp_path):
+    text = "Sample Name,Inj,Area\nMarker A,1,100\nBlank after caffeine,2,0\nATP caffeine,3,9\n"
+    t, w = _tidy_text(tmp_path, text, step="s", types=["marker a=marker"])
+    assert t["sample_type"].tolist() == ["marker", "blank", "marker"]
+    assert any("'caffeine' and blank/water/blk" in x and "TEXT=marker" in x for x in w)
+    assert any("both 'atp' and 'caffeine'" in x and "TEXT=atp" in x for x in w)
+
+
+def test_marker_with_no_peak_warns_without_recovery_wording(tmp_path):
+    t, w = _tidy_text(tmp_path, "Sample Name,Inj,Area\nCaffeine,1,\n", step="s")
+    assert math.isnan(t["area"].iloc[0])
+    (x,) = [x for x in w if "no integrated peak" in x]
+    assert x.startswith("Caffeine (data row 1): caffeine (marker) injection") and "recovery" not in x
+
+
+def test_peak_option_takes_the_caffeine_peak_in_marker_rows(tmp_path):
+    text = ("Sample Name,Inj,Area,Peak Name\n"
+            "Caffeine 25,1,150000,Caffeine\nCaffeine 25,1,900,System\n"
+            "ATP std,2,160000,ATP\nATP std,2,800,System\n"
+            "Caffeine 25,3,10,ATP\n")
+    t, w = _tidy_text(tmp_path, text, step="s", peak="ATP")
+    rows = t.set_index("injection")
+    assert rows.loc[1, "area"] == 150000 and rows.loc[1, "sample_type"] == "marker"
+    assert rows.loc[2, "area"] == 160000
+    # a marker injection with only an ATP-named peak: no caffeine peak, area left empty
+    assert math.isnan(rows.loc[3, "area"])
+    assert any("no peak named like 'caffeine'" in x for x in w)
+
+
 # --- the fixture end to end ----------------------------------------------------------------
 
 def test_ingest_fixture(root):
@@ -521,14 +586,16 @@ HAND = Path(__file__).resolve().parents[2] / "experiments" / "next-run" / "atp_r
 def _filled_hand_sheet(root, name="2026-12-15_04_SYNTHETIC-run01_hand-entry.csv"):
     df = pd.read_csv(HAND, dtype=str, keep_default_na=False)
     fill = {("reference", "1"): "241532", ("reference", "2"): "240100",
-            ("reference", "3"): "242000", ("run01", "1"): "0", ("run01", "2"): "160000",
-            ("run01", "3"): "161000", ("run01", "4"): "159500", ("run01", "5"): "0",
+            ("reference", "3"): "242000", ("run01", "1"): "0", ("run01", "2"): "150000",
+            ("run01", "3"): "151000", ("run01", "4"): "149000", ("run01", "5"): "0",
+            ("run01", "6"): "160000", ("run01", "7"): "161000", ("run01", "8"): "159500",
+            ("run01", "9"): "0",
             ("2026-12-12_A", "1"): "152880", ("2026-12-12_B", "1"): "97410",
             ("2026-12-12_C", "1"): "181770"}
     for (step, inj), area in fill.items():
         df.loc[(df["step"] == step) & (df["injection"] == inj), "area"] = area
     keep = ~((df["step"] == "reference") & (df["sample_type"] == "blank"))
-    keep &= ~((df["step"] == "run01") & df["injection"].isin([str(i) for i in range(6, 12)]))
+    keep &= ~((df["step"] == "run01") & df["injection"].isin([str(i) for i in range(10, 16)]))
     df = df[keep]
     df.to_csv(root / "data" / "raw" / name, index=False)
     return f"data/raw/{name}"
@@ -563,11 +630,11 @@ def test_walk0_hand_sheet_without_step_keeps_conditions_apart(root, capsys):
 def test_walk0_hand_sheet_empty_cells_stay_empty(root):
     raw = _filled_hand_sheet(root)
     df = pd.read_csv(root / raw, dtype=str, keep_default_na=False)
-    df.loc[(df["step"] == "run01") & (df["injection"] == "5"), "area"] = ""
+    df.loc[(df["step"] == "run01") & (df["injection"] == "9"), "area"] = ""
     df.to_csv(root / raw, index=False)
     t = ingest(raw, root=root, ledger=False).table
-    blank5 = t[(t["step"] == "run01") & (t["injection"] == 5)].iloc[0]
-    assert math.isnan(blank5["area"]) and pd.isna(blank5["peaks_in_window"])
+    blank9 = t[(t["step"] == "run01") & (t["injection"] == 9)].iloc[0]
+    assert math.isnan(blank9["area"]) and pd.isna(blank9["peaks_in_window"])
     row = atp_recovery.compare(t).set_index("step").loc["run01"]
     assert row["blank_ok"] is None and "blank (no value entered)" in row["not_checked"]
 
@@ -715,7 +782,7 @@ def test_t1_row_matching_both_types_is_an_error(root, capsys):
 
 @pytest.mark.parametrize("value", ["overnight=standard", "overnight", "=atp", " =blank"])
 def test_t1_bad_type_values(tmp_path, value):
-    with pytest.raises(IngestError, match="use TEXT=atp or TEXT=blank"):
+    with pytest.raises(IngestError, match="use TEXT=atp, TEXT=blank or TEXT=marker"):
         _tidy_text(tmp_path, "Sample Name,Inj,Area\nATP,1,5\n", step="s", types=[value])
 
 

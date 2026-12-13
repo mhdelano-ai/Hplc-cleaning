@@ -189,10 +189,12 @@ def test_next_run_passes_with_attests(solutions, rulings):
     assert pc.overall(findings) == pc.PASS
     assert not rules(findings, pc.DEFER) and not rules(findings, pc.BLOCK)
     assert {"PH-UNKNOWN", "PRESSURE", "COLUMN"} <= rules(findings, pc.ATTEST)
-    assert {f.solution for f in pick(findings, pc.ATTEST, "PH-UNKNOWN")} == {"ATP_STD"}
+    # the caffeine marker (D3, 2026-12-13) needs its pH measured on the day, like ATP
+    assert ({f.solution for f in pick(findings, pc.ATTEST, "PH-UNKNOWN")}
+            == {"ATP_STD", "CAFFEINE_STD"})
     df = read(NEXT_RUN)
-    assert list(df["step"]) == ["W", "S1", "S2", "S3", "O1", "O2"]
-    assert set(df["solution"]) == {"WATER", "ATP_STD"}
+    assert list(df["step"]) == ["W", "S1", "M1", "M2", "S2", "S3", "O1", "O2"]
+    assert set(df["solution"]) == {"WATER", "ATP_STD", "CAFFEINE_STD"}
     assert set(df["route"]) == {"run01"} and set(df["detector"]) == {"connected"}
 
 

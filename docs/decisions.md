@@ -86,12 +86,14 @@ precheck and updates `STATUS.md`.
 - **Your note (2026-12-13):** "I'm not sure the system was ever completely fresh for an ATP injection."
   So even a reference that is found may not show a clean flow path. (ATP is an anion, so it may have
   stuck to metal sites before the coating too: UNVERIFIED.)
-- **Claude's proposal (2026-12-13), for you to decide:** add a neutral marker to every ATP test, as a
+- **Decided (you, 2026-12-13): caffeine is added to Run 01** (verbatim below). Whether later ATP tests
+  (protocol 04) carry it too is not decided yet.
+- **Claude's proposal (2026-12-13):** add a neutral marker to every ATP test, as a
   same-day internal reference next to the old ATP one (not instead of ATP: a neutral molecule can't see
   PAH). Adenosine, equimolar to the ATP, is preferred because it has the same chromophore; caffeine is
-  the alternative. Draft plan: `experiments/plans/run01-neutral-marker.csv` (precheck PASS). Catalog:
-  `ADENOSINE_STD`, `CAFFEINE_STD`. Before a run, the ingest and recovery tools need a "marker" sample
-  type, and the Run 01 packet needs updating.
+  the alternative. Catalog: `ADENOSINE_STD`, `CAFFEINE_STD`. Done for Run 01 (caffeine): plan steps M1
+  and M2 in `experiments/next-run/plan.csv` (precheck PASS); the ingest and recovery tools know the
+  "marker" sample type (names with "caffeine"); the packet is updated.
 - **Your method (2026-12-13):** "Figure out what caffeine wavelength and concentration would get closest
   to atp at 259 nm and 28 ug/ml". So: 259 nm, ATP 28 µg/mL. Salt form: disodium, anhydrous (you,
   2026-12-13, verbatim below), so 28 µg/mL = 50.8 µM, A259 about 0.76–0.78 (1 cm, computed). Still
@@ -206,6 +208,7 @@ precheck and updates `STATUS.md`.
 
 | Date | Decision | By | Evidence | Used in |
 |---|---|---|---|---|
+| 2026-12-13 | Run 01 adds a **caffeine** neutral marker: 25 µg/mL in water, read at 259 nm in the ATP method; sample set blank, caffeine ×3, blank, ATP ×3, blank. Same-day reference next to the pre-coating one (D3), not a replacement for ATP | You, 2026-12-13 (verbatim below) | Claude's proposal (D3 text); `experiments/solutions.csv` `CAFFEINE_STD`; precheck PASS | `experiments/next-run/` |
 | 2026-12-13 | The "pH 3 / 3 M NaCl candidate" bullet in `docs/compatibility-and-safety.md` is marked **bench only** (protocol 05 B4; dropped from protocol 03 on 2026-12-12). Wording only: no limit changes | You, 2026-12-13 (verbatim below) | Protocol 03 revision of 2026-12-12; `experiments/solutions.csv` `NACL_3M_PH3` in_system_ok=no | `docs/compatibility-and-safety.md`, "The rest of the flow path" |
 | 2026-12-13 | The 2026-12-12 run log's NaCl injection, phosphate / medronic acid injection and ~10 mM NaCl mobile phase are **superseded**: they conflict with protocol 03 hard rules 1–2 and "The pump only ever pumps water", which were written later the same day | Recorded by Claude from protocol 03's own rules. To reverse it, change protocol 03 | `protocols/03-in-system-cleaning.md` hard rules | `experiments/plans/2026-12-12_proposed-next.csv` → precheck BLOCK; `experiments/solutions.csv` (`PHOSPHATE_BUF` in_system_ok=no) |
 | 2026-12-13 | Run 01 (water and ATP only) comes before any further chemistry | Claude's proposal; you decide when to run it | Several decisions ahead (D4, D5; protocol 03 steps 1 and 5) need ATP numbers against the reference | `experiments/next-run/` |
@@ -216,6 +219,12 @@ precheck and updates `STATUS.md`.
 | 2026-12-11 | System facts from the interview: FL sampler, 0.2 mL/min, PEEK parts with no spares, 10-bilayer uncured film built at pH 6.8 in MES, stepwise clean | You | `docs/system-configuration.md` | Everywhere |
 
 ## Verbatim answers received
+
+### 2026-12-13 — you (in the Claude session), the neutral marker
+> Yes caffeine
+
+In answer to: "should I add the marker to Run 01? If yes, say caffeine or adenosine." Decisions affected:
+D3 (Run 01 gets a caffeine marker, 25 µg/mL at 259 nm). No ruling changed.
 
 ### 2026-12-13 — you (in the Claude session), the ATP salt form
 > The salt form is disodium anhydrous

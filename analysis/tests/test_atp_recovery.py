@@ -6,8 +6,8 @@ import pandas as pd
 import pytest
 
 from analysis.atp_recovery import (
-    CAVEAT, OUTPUT_COLUMNS, TIDY_COLUMNS, compare, main, outcome_line, parse_number,
-    skipped_lines,
+    CAVEAT, MARKER_NOTE, OUTPUT_COLUMNS, TIDY_COLUMNS, compare, main, marker_lines,
+    marker_summary, outcome_line, parse_number, skipped_lines,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -230,8 +230,107 @@ def test_t2_cli_prints_the_blank_only_line(tmp_path, capsys):
     assert "2026-12-12_C: no ATP areas yet" not in out
 
 
+# --- the caffeine neutral marker (decision D3) ------------------------------------------------
+
+def _marker_cols(rows):
+    cols = ["step", "sample_type", "injection", "area", "tailing", "width_50",
+            "peaks_in_window", "pressure_psi"]
+    return pd.DataFrame(rows, columns=cols)
+
+
+MREF = [("reference", "atp", i, a, 1.10, 0.05, 1, 2000.0)
+        for i, a in ((1, 100.0), (2, 101.0), (3, 99.0))]
+
+
+def _marker_step(step="run01", blank_after_marker=0.0, marker_peaks=1):
+    return [
+        (step, "blank", 1, 0.0, None, None, None, 2050.0),
+        (step, "marker", 2, 90.0, 1.00, 0.040, marker_peaks, 2050.0),
+        (step, "marker", 3, 91.0, 1.00, 0.040, 1, 2050.0),
+        (step, "marker", 4, 89.0, 1.00, 0.040, 1, 2050.0),
+        (step, "blank", 5, blank_after_marker, None, None, None, 2050.0),
+        (step, "atp", 6, 98.0, 1.20, 0.050, 1, 2050.0),
+        (step, "atp", 7, 97.0, 1.20, 0.050, 1, 2050.0),
+        (step, "atp", 8, 99.0, 1.20, 0.050, 1, 2050.0),
+        (step, "blank", 9, 0.0, None, None, None, 2050.0),
+    ]
+
+
+def test_marker_rows_never_enter_the_atp_checks():
+    with_marker = compare(_marker_cols(MREF + _marker_step())).iloc[0]
+    assert with_marker["n_atp"] == 3 and with_marker["recovery_pct"] == pytest.approx(98)
+    assert with_marker["verdict"] == "PASS"
+    # a peak in the blank after the marker (before any ATP) is not an ATP carryover failure
+    row = compare(_marker_cols(MREF + _marker_step(blank_after_marker=40.0)),
+                  blank_loq=5.0).iloc[0]
+    assert row["blank_ok"] is True and row["verdict"] == "PASS"
+
+
+def test_marker_summary_values():
+    m = marker_summary(_marker_cols(MREF + _marker_step())).set_index("step")
+    assert list(m.index) == ["run01"]  # the reference has no marker rows
+    r = m.loc["run01"]
+    assert r["n_marker"] == 3 and r["marker_area_mean"] == pytest.approx(90)
+    assert r["marker_area_rsd_pct"] == pytest.approx(100 * 1 / 90)
+    assert r["marker_tailing_mean"] == pytest.approx(1.0)
+    assert r["marker_split"] is False and r["marker_blank_ok"] is True
+    assert r["atp_to_marker_area"] == pytest.approx(98 / 90)
+    assert r["atp_to_marker_tailing"] == pytest.approx(1.2)
+    assert r["atp_to_marker_width"] == pytest.approx(1.25)
+
+
+@pytest.mark.parametrize("blank_area, loq, ok, phrase", [
+    (0.0, None, True, "blank after the marker: clean"),
+    (40.0, 50.0, True, "blank after the marker: clean"),
+    (40.0, 5.0, False, "blank after the marker: a peak above the LOQ"),
+    (40.0, None, None, "blank after the marker: not checked (a peak, and no LOQ yet (D5))"),
+    (math.nan, None, None, "blank after the marker: not checked (no value entered)"),
+])
+def test_marker_blank(blank_area, loq, ok, phrase):
+    m = marker_summary(_marker_cols(MREF + _marker_step(blank_after_marker=blank_area)),
+                       blank_loq=loq)
+    assert m.iloc[0]["marker_blank_ok"] is ok
+    assert phrase in marker_lines(m)[0]
+
+
+def test_marker_split_and_lines():
+    m = marker_summary(_marker_cols(MREF + _marker_step(marker_peaks=2)))
+    lines = marker_lines(m)
+    assert lines[-1] == MARKER_NOTE
+    assert lines[0].startswith("run01: caffeine (marker) 3 injections, area 90 (RSD 1.1 %), "
+                               "tailing 1.00, width at 50 % 0.04, split peak yes;")
+    assert lines[0].endswith("ATP/marker: area 1.09, tailing 1.20, width 1.25.")
+    assert marker_lines(marker_summary(_marker_cols(MREF + _good_marker_free()))) == []
+
+
+def _good_marker_free():
+    return [r for r in _marker_step() if r[1] != "marker"]
+
+
+def test_marker_only_step_is_skipped_with_its_own_line():
+    rows = MREF + _marker_step() + [("caf-only", "marker", 1, 90.0, 1.0, 0.04, 1, None),
+                                    ("caf-only", "blank", 2, 0.0, None, None, None, None)]
+    out = compare(_marker_cols(rows))
+    assert out.attrs["skipped_steps"] == [("caf-only", "marker_only")]
+    (line,) = skipped_lines(out)
+    assert line.startswith("caf-only: caffeine (marker) rows but no ATP rows")
+    m = marker_summary(_marker_cols(rows)).set_index("step")
+    assert m.loc["caf-only", "marker_blank_ok"] is True  # no ATP: every blank after the marker
+    assert math.isnan(m.loc["caf-only", "atp_to_marker_area"])
+
+
+def test_cli_prints_the_marker_block_after_the_outcome_lines(tmp_path, capsys):
+    path = tmp_path / "SYNTHETIC_marker.csv"
+    _marker_cols(MREF + _marker_step()).to_csv(path, index=False)
+    assert main([str(path), "--root", str(tmp_path)]) == 0
+    blocks = capsys.readouterr().out.split("\n\n")
+    assert blocks[1].startswith("run01: PASS")
+    assert blocks[2].startswith("run01: caffeine (marker) 3 injections")
+    assert blocks[2].rstrip().endswith(MARKER_NOTE)
+
+
 def test_bad_sample_type_and_bad_numbers():
-    with pytest.raises(ValueError, match="sample_type"):
+    with pytest.raises(ValueError, match="sample_type must be atp, blank or marker"):
         compare(_full(REF + [("s", "standard", 1, 1.0, 1.0, 1, 1.0)]))
     df = pd.DataFrame({"step": ["reference", "s"], "area": ["1,000.5", "12a"]})
     with pytest.raises(ValueError, match="'area'.*12a"):
@@ -331,9 +430,11 @@ def test_template_layout():
         by_step.setdefault(r["step"], []).append((r["sample_type"], int(r["injection"])))
     assert by_step["reference"].count(("blank", 4)) == 1
     assert sum(1 for t, _ in by_step["reference"] if t == "atp") == 3
-    assert by_step["run01"][:5] == [("blank", 1), ("atp", 2), ("atp", 3), ("atp", 4),
-                                    ("blank", 5)]
-    assert by_step["run01"][5:] == [("atp", i) for i in range(6, 11)] + [("blank", 11)]
+    # S1 blank, M1 caffeine x3 (marker, D3), M2 blank, S2 ATP x3, S3 blank, O1 ATP x5, O2 blank
+    assert by_step["run01"][:9] == [("blank", 1), ("marker", 2), ("marker", 3), ("marker", 4),
+                                    ("blank", 5), ("atp", 6), ("atp", 7), ("atp", 8),
+                                    ("blank", 9)]
+    assert by_step["run01"][9:] == [("atp", i) for i in range(10, 15)] + [("blank", 15)]
     for step in ("2026-12-12_A", "2026-12-12_B", "2026-12-12_C"):
         assert by_step[step] == [("atp", 1)]
 
@@ -364,8 +465,9 @@ def test_cli_on_template_prints_message_not_traceback(capsys):
 def test_filled_template_copy(tmp_path):
     df = pd.read_csv(TEMPLATE, dtype=str, keep_default_na=False)
     fill = {("reference", "1"): "100", ("reference", "2"): "102", ("reference", "3"): "98",
-            ("run01", "2"): "60", ("run01", "3"): "61", ("run01", "4"): "62",
-            ("run01", "1"): "0", ("run01", "5"): "0"}
+            ("run01", "2"): "90", ("run01", "3"): "91", ("run01", "4"): "89",
+            ("run01", "6"): "60", ("run01", "7"): "61", ("run01", "8"): "62",
+            ("run01", "1"): "0", ("run01", "5"): "0", ("run01", "9"): "0"}
     for (step, inj), area in fill.items():
         df.loc[(df["step"] == step) & (df["injection"] == inj), "area"] = area
     out = compare(df)
@@ -373,6 +475,9 @@ def test_filled_template_copy(tmp_path):
     assert out.iloc[0]["recovery_pct"] == pytest.approx(61)
     assert out.iloc[0]["verdict"] == "FAIL"
     assert out.attrs["no_data_steps"] == ["2026-12-12_A", "2026-12-12_B", "2026-12-12_C"]
+    m = marker_summary(df).set_index("step").loc["run01"]
+    assert m["n_marker"] == 3 and m["marker_blank_ok"] is True
+    assert m["atp_to_marker_area"] == pytest.approx(61 / 90)
 
 
 # --- CLI -----------------------------------------------------------------------------------

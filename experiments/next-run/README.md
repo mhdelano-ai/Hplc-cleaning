@@ -1,10 +1,10 @@
 # Run 01: data recovery and ATP baseline
 
 **Status: ready to run.** Precheck result: **PASS** (`python -m analysis.precheck experiments/next-run/plan.csv`).
-No cleaner goes through the instrument; only water and ATP, as in normal use. (After the run, Claude changes
-this line to "done: see <log>".)
+No cleaner goes through the instrument; only water, caffeine (a neutral marker) and ATP. (After the run,
+Claude changes this line to "done: see <log>".)
 
-Time: about 30 min at the Empower PC, plus about 1.5 h at the instrument (including TUV warm-up).
+Time: about 30 min at the Empower PC, plus about 2 h at the instrument (including TUV warm-up).
 
 ## Why this run comes first
 
@@ -19,12 +19,21 @@ Time: about 30 min at the Empower PC, plus about 1.5 h at the instrument (includ
   - Does ATP come back in a blank after an ATP injection (slow release)?
   - Does the tail shrink over repeated injections (saturable sites)?
   - What is the pH of the ATP standard?
+- **A same-day reference (your decision, D3, 2026-12-13).** You weren't sure the system was ever fully
+  fresh for ATP. Caffeine has no charge, so it can't bind PAH (UNVERIFIED in this path): its peak shows the
+  flow path's own shape today, whatever the old reference turns out to be.
+  - Caffeine fine, ATP tailed or split: ATP is being held by something.
+  - Caffeine tailed or split too: a physical cause (fitting, unswept volume, swollen film).
 - **It is safe.** It passes every hard rule, so it can run before Waters answers.
 
 ## What you need
 
-- Fresh ATP standard, at the same concentration and injection volume as the pre-coating reference.
+- Fresh ATP standard, at the same concentration and injection volume as the pre-coating reference
+  (yours: disodium salt, anhydrous, 28 µg/mL).
+- Caffeine (reagent grade), for 25 µg/mL in water (recipe in Part B, step 4).
 - A calibrated pH meter, and water at ≥ 18 MΩ·cm.
+- Optional: a UV-Vis spectrophotometer and a 1 cm quartz cuvette, to check that the caffeine and the ATP
+  absorb about the same at 259 nm.
 - The run log for this run: [`log.md`](log.md), on a laptop or phone, or printed.
 
 ## Part A — at the Empower PC
@@ -79,6 +88,7 @@ Fill in the log as you go. The fields in [`log.md`](log.md) are the facts nobody
 - [ ] Pressure recorded at the start, watched throughout; stop if it climbs.
 - [ ] Column removed and replaced with a union.
 - [ ] pH of the ATP standard measured with a meter and is 2–12.
+- [ ] pH of the caffeine solution measured with a meter and is 2–12.
 
 1. **Before you start**, fill the "Run" section of the log. Note anything that went through the flow path
    after 2026-12-12.
@@ -92,14 +102,24 @@ Fill in the log as you go. The fields in [`log.md`](log.md) are the facts nobody
 4. **ATP standard:** make it up fresh (ATP hydrolyses in solution). Note the salt form, lot and time, and
    **measure its pH with the meter**. **If it reads below 2 or above 12, don't inject it; tell Claude.** An
    acidic plug would protonate PAH as it passes; that is a hypothesis from the 12-12 log.
+   - **Caffeine:** 25.0 mg in 25.00 mL water (1 mg/mL stock), then 625 µL of the stock to 25.00 mL =
+     **25 µg/mL**. Note the lot and time and **measure its pH** (expected near neutral; must be 2–12).
+   - **Optional cuvette check:** read the ATP standard and the caffeine at 259 nm in a 1 cm cuvette against
+     water. Expect about 0.76 each (computed). If caffeine ÷ ATP is outside 0.9–1.1, remake the caffeine at
+     25 × A(ATP) ÷ A(caffeine) µg/mL. Match the two solutions this way, never to ATP peaks from this
+     system: ATP may be held back there, which is what the test measures.
 5. **Method:** use the reference's flow, wavelength and injection volume, with a **run time of at least
    5 min**. Once the method flow is running, record the pressure before the first injection: this is the
    log's "Pressure at start".
-6. **Sample set 1:** blank (water), ATP, ATP, ATP, blank. **Sample names:** ATP names must not contain
-   "water", "blank" or "blk" (for example "ATP std"). Blank names should contain "Blank" and not "ATP"
-   (for example "Blank 1", "Blank 2"; not "Blank after ATP").
+6. **Sample set 1:** blank (water), caffeine, caffeine, caffeine, blank, ATP, ATP, ATP, blank. The caffeine
+   injections use **the same instrument method** as ATP (259 nm); don't change the wavelength. **Sample
+   names** (the tools sort injections by name):
+   - Caffeine: contains "Caffeine", and not "ATP", "water", "blank" or "blk" (for example "Caffeine 25").
+   - ATP: must not contain "water", "blank", "blk" or "caffeine" (for example "ATP std").
+   - Blanks: contain "Blank", and not "ATP" or "caffeine" (for example "Blank 1", "Blank 2", "Blank 3";
+     not "Blank after ATP").
 7. **Sample set 2 (optional, if you have time):** ATP five times in a row, then a blank. Does the tail shrink
-   from one injection to the next?
+   from one injection to the next? (No caffeine needed here.)
 8. **Pressure at the end:** record it. Note anything unexpected, such as a pressure change, bubbles or ghost
    peaks.
 9. **Process** both sets with the reference's processing method, integration end at least 5 min. **Export
@@ -114,6 +134,7 @@ and send that instead (rules: [`../../docs/MANUAL.md`](../../docs/MANUAL.md), se
 - Delete the rows you didn't inject.
 - Split peak: enter the sum of both areas, and 2 in `peaks_in_window`.
 - `pressure_psi` on the `run01` rows: the log's "Pressure at start".
+- The caffeine rows are `marker` rows (injections 2–4); the blank after them is injection 5.
 
 Never send numbers read off a screenshot as data. Screenshots are welcome as pictures, but they are not data.
 
@@ -129,6 +150,7 @@ one branch on GitHub and name it. Use the "Results are in" template in
 > run time <min>; processing method <name>; <n> injections; pressure <psi, or not recorded>.
 > 12-12 conditions: A = <sample name / sample set / Injection Id>, B = <...>, C = <...> (or: not exported).
 > Names that break the naming rule: <e.g. "Cond C ATP after overnight water" is ATP / none>.
+> Caffeine: lot <...>, made <time>, pH <...>; cuvette A259 ATP <...> / caffeine <...> (or: not done).
 > Log: attached (or: TUV on 09:10, flat 09:55, pressure 2100 → 2110 psi, ATP pH 3.6 ...).
 
 Claude then:
@@ -136,11 +158,14 @@ Claude then:
    as a dated copy there too);
 2. builds the tidy CSVs (`python -m analysis.ingest`), with the log's start pressure, and shows you the
    number of ATP and blank injections per step;
-3. runs the ATP comparison against the reference (`python -m analysis.atp_recovery`);
+3. runs the ATP comparison against the reference (`python -m analysis.atp_recovery`), which also reports
+   the caffeine peaks next to the ATP ones (area, tailing, width, split peak, its blank). Caffeine is
+   reported, not judged: no criteria exist for it yet;
 4. fills the Outcome section of the log, moves it to `experiments/logs/`, checks it, updates `STATUS.md`,
    and marks this README "done";
 5. replies with **one outcome message**: a verdict for each step, recovery and tailing change, what couldn't
-   be checked, the next step, any decision needed from you, and one line on the four questions above.
+   be checked, the next step, any decision needed from you, and one line on the four questions above and
+   what the caffeine shows.
 
 The 12-12 traces have one injection each, so their replicates are "not checked" ("replicates (1 of 3 ATP
 injections)") and they can't PASS: INCOMPLETE, or FAIL if another criterion fails. Read their recovery and
@@ -154,7 +179,10 @@ Tell Claude which sample is ATP.
 |---|---|---|
 | Run 01 matches the reference | The surface has settled to something ATP doesn't see | Not proof the polymer is gone (leftover PAA wouldn't hurt ATP; protocol 06) |
 | Low recovery, tail or split peak, the same in all 3 injections | Binding sites are still there and stable | Not a reason to choose a cleaner yet; that's D4 |
-| ATP in the blank after ATP | ATP is held and slowly released | Possibly needle carryover (UNVERIFIED); S1 only shows the background before any ATP |
+| ATP in the blank after ATP | ATP is held and slowly released | Possibly needle carryover (UNVERIFIED); S1 only shows the background before any ATP. If the blank after caffeine (M2) is clean, plain carryover is less likely |
+| Caffeine peak normal, ATP low, tailed or split | ATP is held by something in the path (PAH, or metal sites) | ATP may tail a little more than caffeine even with no binding (it diffuses more slowly; size not known) |
+| Caffeine also tailed or split | A physical cause: a fitting, unswept volume, a swollen film | ATP's shape says little about binding until that is found |
+| Caffeine in its blank (M2) | Sample trapped in the path, or needle carryover | Then ATP in its blank may be the same thing, not binding |
 | The tail shrinks over the 5 repeats | The sites saturate | — |
 | The 3 injections differ a lot | The surface is still changing | — |
 
@@ -170,6 +198,6 @@ Tell Claude which sample is ATP.
 
 | File | What it is |
 |---|---|
-| `plan.csv` | What goes through the instrument; precheck PASS |
+| `plan.csv` | What goes through the instrument (water, caffeine, ATP); precheck PASS |
 | `log.md` | The run log to fill in (pre-filled where the plan decides). After the run, Claude moves it to `experiments/logs/` |
 | `atp_results.csv` | Hand-entry fallback if you can't export. Claude saves your filled copy in `data/raw/` |

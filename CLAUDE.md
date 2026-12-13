@@ -59,8 +59,9 @@ Background: `README.md`, `docs/background.md` (hypotheses, literature), `docs/co
    - Several conditions in one export: repeat `--step TEXT=LABEL`. TEXT is matched (case-insensitive
      substring) in sample name, sample set, date acquired and Injection Id. Always show the user the
      per-step ATP and blank counts ingest prints; show the parsed table if the export format is new.
-   - A name with "blank", "water" or "blk" counts as a blank. If an ATP sample was taken as a blank (ingest
-     warns), or the user names a misnamed sample, add `--type TEXT=atp` (or `TEXT=blank`; sample name only).
+   - A name with "blank", "water" or "blk" counts as a blank; else "caffeine" makes it the marker (Run 01,
+     D3). If an ATP sample was taken as a blank (ingest warns), or the user names a misnamed sample, add
+     `--type TEXT=atp` (or `TEXT=blank`, `TEXT=marker`; sample name only).
    - `--peak ATP` only when the export names the ATP peak and also integrates a separately named
      system/solvent peak. Otherwise leave it off: every integrated peak counts.
    - Hand-entry sheet: save the user's filled `atp_results.csv` as

@@ -426,10 +426,13 @@ The steps depend on your Empower setup, so they are general:
    - ATP sample names must not contain "water", "blank" or "blk" (for example "ATP std").
    - Blank names should contain "Blank" and not "ATP" (for example "Blank 1", "Blank 2").
 
-   A name with "water", "blank" or "blk" counts as a blank, even if it also has "ATP". If a name already
-   acquired breaks this rule (for example "Cond C ATP after overnight water"), tell Claude which samples
-   are ATP and which are blanks. Claude then ingests with `--type TEXT=atp` or `--type TEXT=blank`
-   (section 6.5).
+   - Caffeine (the neutral marker of Run 01, decision D3): the name contains "Caffeine", and not "ATP",
+     "water", "blank" or "blk" (for example "Caffeine 25"). The tools call it the marker.
+
+   A name with "water", "blank" or "blk" counts as a blank, even if it also has "ATP" or "caffeine". If a
+   name already acquired breaks this rule (for example "Cond C ATP after overnight water"), tell Claude
+   which samples are ATP, which are caffeine and which are blanks. Claude then ingests with
+   `--type TEXT=atp`, `--type TEXT=blank` or `--type TEXT=marker` (section 6.5).
 6. If several conditions (such as 12-12 A, B and C) share a sample name and Injection Id can't be
    exported, **export each condition as its own file**. Otherwise they can't be told apart.
 7. Name the file `YYYY-MM-DD_04-verification_<description>.csv`, with the date the data were acquired.
@@ -507,15 +510,16 @@ Screenshots are welcome: they show peak shape at a glance. But:
      sample set, date acquired or Injection Id contains the text (upper or lower case alike). A row that matches two
      texts is an error; a text that matches nothing gives a warning. So short texts are risky: "A" also
      matches "ATP".
-   - The sample name decides blank or ATP (section 6.1, step 5). When a name breaks the naming rule,
-     Claude adds `--type TEXT=atp` or `--type TEXT=blank`. A row whose **sample name** contains the text
+   - The sample name decides blank, caffeine (marker) or ATP (section 6.1, step 5). When a name breaks
+     the naming rule, Claude adds `--type TEXT=atp`, `--type TEXT=blank` or `--type TEXT=marker`. A row whose **sample name** contains the text
      (upper or lower case alike) gets that type, whatever the name says. For example
      `--type "overnight=atp"` for "Cond C ATP after overnight water". A row that matches texts of both
      types is an error; a text that matches nothing gives a warning. A name with both "ATP" and "water",
      "blank" or "blk" gets a warning: "the name has both 'atp' and blank/water/blk; taken as a blank. If
      it is an ATP injection, ingest again with --type 'TEXT=atp' ...".
    - After writing, ingest prints "injections per step (check against the run log):" with a line per
-     step, such as "run01: 3 ATP, 2 blank" ("(N with no area)" is added when areas are empty). It ends
+     step, such as "run01: 3 ATP, 2 blank", or "run01: 3 ATP, 3 blank, 3 caffeine (marker)" when the
+     step has caffeine ("(N with no area)" is added when areas are empty). It ends
      with a "next:" line that gives the comparison command. For a file with several conditions, or a new
      export format, Claude shows you these counts (and the parsed table) to check.
    - `--peak ATP` is added only when the export names the ATP peak and also integrates a separately named
@@ -585,6 +589,11 @@ A step can also get no verdict at all:
   were probably taken as blanks because of their names (section 6.1, step 5). Tell Claude which samples
   are ATP; Claude ingests again with `--type`.
 - "<step>: no ATP areas yet (skipped)." The step has ATP rows, but no area was entered or exported.
+- "<step>: caffeine (marker) rows but no ATP rows ...". Only caffeine and blanks in that step.
+
+Caffeine (the marker) is printed after the verdicts, one line per step: its injections, area and RSD,
+tailing, width, split peak, the blank right after it, and the ATP ÷ caffeine ratios of area, tailing and
+width. It is reported, not judged: no criteria exist for it yet, and it never changes the ATP verdict.
 
 The replicate RSD is reported but not judged until D5 is decided.
 

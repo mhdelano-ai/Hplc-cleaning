@@ -29,12 +29,18 @@ The sample set:
 7. **Blank (water), ATP ×3, blank.**
 8. Optional: ATP ×5 in a row, then a blank. Does the tail shrink from one injection to the next?
 
+Run 01 adds a caffeine marker before the ATP (your decision of 2026-12-13, D3): blank, caffeine ×3
+(25 µg/mL, same method), blank, then the set above. Whether later ATP tests carry it too is not decided
+yet. Caffeine is reported next to ATP, never judged.
+
 **Sample names.** The analysis tells blanks from ATP injections by the sample name. A name with "water",
 "blank" or "blk" counts as a blank, even if it also has "ATP".
 - ATP sample names must not contain "water", "blank" or "blk" (for example "ATP std").
 - Blank names should contain "Blank" and not "ATP" (for example "Blank 1", "Blank 2").
-- If a name already acquired breaks this rule, tell Claude which samples are ATP and which are blanks.
-  Claude ingests with `--type TEXT=atp` or `--type TEXT=blank`.
+- Caffeine (when used): the name contains "Caffeine", and not "ATP", "water", "blank" or "blk"
+  (for example "Caffeine 25"). The tools call it the marker.
+- If a name already acquired breaks this rule, tell Claude which samples are ATP, caffeine or blanks.
+  Claude ingests with `--type TEXT=atp`, `--type TEXT=blank` or `--type TEXT=marker`.
 
 ## Processing and export
 
@@ -66,7 +72,7 @@ The sample set:
 The analysis reads a tidy CSV in `data/processed/`. Build it from the export:
 
 ```
-python -m analysis.ingest data/raw/<file>.csv --step <label> [--pressure PSI] [--type TEXT=atp|blank] [--peak ATP]
+python -m analysis.ingest data/raw/<file>.csv --step <label> [--pressure PSI] [--type TEXT=atp|blank|marker] [--peak ATP]
 ```
 
 - `--pressure` is the run log's "Pressure at start" (instrument step 4). It is for an export that holds one
@@ -78,8 +84,8 @@ python -m analysis.ingest data/raw/<file>.csv --step <label> [--pressure PSI] [-
 - Several conditions in one export: repeat `--step TEXT=LABEL`. TEXT is matched, ignoring case, anywhere
   in the sample name, the sample set name and the date acquired. Ingest prints how many ATP and blank
   injections each step got; check them.
-- **Sample type.** Ingest reads blank or ATP from the sample name (see Sample names above).
-  `--type TEXT=atp` or `--type TEXT=blank` (repeatable) overrides it for rows whose sample name contains
+- **Sample type.** Ingest reads blank, marker (caffeine) or ATP from the sample name (see Sample names
+  above). `--type TEXT=atp`, `TEXT=blank` or `TEXT=marker` (repeatable) overrides it for rows whose sample name contains
   TEXT, ignoring case; for example `--type "overnight=atp"` for "Cond C ATP after overnight water". A
   row that matches TEXTs of both types is an error; a TEXT that matches nothing gives a warning.
 
@@ -98,7 +104,7 @@ Columns, in this order:
 `step, sample_type, injection, area, height, tailing, width_50, rt_min, peaks_in_window, pressure_psi, sample_name, run_date, sample_set, notes, source_file`
 
 - Required: `step` and `area`.
-- `sample_type` is `atp` or `blank`. Without the column, every row counts as `atp`.
+- `sample_type` is `atp`, `blank` or `marker` (caffeine). Without the column, every row counts as `atp`.
 - `step = reference` marks the pre-coating runs. Other steps use a plan step ID (`run01`, `p03-1`)
   or `<date>_<label>` (`2026-12-12_A`).
 - `peaks_in_window` is the number of peaks in the ATP window. More than 1 means a split peak.
