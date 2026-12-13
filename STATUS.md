@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-13 (repo rebuild, before Run 01).
+**Last updated:** 2026-12-13 (rebuild merged into `main`; before Run 01).
 Read this first. Claude updates it at the end of every session that changes something; you can edit it any
 time.
 
@@ -25,11 +25,7 @@ There are two routes for the PEEK parts (decision D4), and neither can start yet
 
 ## Next action (yours)
 
-1. **Merge the rebuild branch `claude/funny-ride-0n70uc` into `main`** (ask Claude to open the PR). Until it is
-   merged, a session started from `main` doesn't see this file, the tools or the guard hook
-   ([`docs/MANUAL.md`](docs/MANUAL.md), section 0). If you are reading this on `main`, this step is done:
-   start at 2. (Claude: drop this item in the first session after the merge.)
-2. **Run 01: data recovery and ATP baseline.** Follow [`experiments/next-run/README.md`](experiments/next-run/README.md).
+1. **Run 01: data recovery and ATP baseline.** Follow [`experiments/next-run/README.md`](experiments/next-run/README.md).
    - Only water and ATP go through the instrument; the precheck says PASS.
    - About 30 min at the Empower PC, plus about 1.5 h at the instrument.
 
@@ -111,3 +107,4 @@ part A).
   - two review rounds (code, safety, a cold-start walkthrough of the manual); 722 tests pass
   - the Waters questions saved as a Gmail draft (no recipient, not sent)
   - on your OK: the safety doc's "pH 3 / 3 M NaCl candidate" bullet marked bench only; the rebuild PR opened
+  - the rebuild merged into `main` (mhdelano-ai/hplc-cleaning PR 5); the Run 01 precheck re-run: still PASS
