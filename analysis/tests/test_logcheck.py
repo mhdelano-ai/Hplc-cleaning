@@ -92,3 +92,34 @@ def test_next_run_log_has_missing_fields(capsys):
     assert "missing" in out
     missing = missing_fields(NEXT_LOG, TEMPLATE)
     assert missing and set(missing) <= set(_labels("required"))
+
+
+# --- review finding code-18 / B2 --------------------------------------------------------------
+
+@pytest.mark.parametrize("value", ["-", "—", "–", "--", "n/a", "N/A", "n/a.", "na"])
+def test_dashes_and_bare_na_are_missing(tmp_path, value):
+    text = _fill(TEMPLATE.read_text()).replace("- Operator: some value", f"- Operator: {value}")
+    log = tmp_path / "log.md"
+    log.write_text(text)
+    assert missing_fields(log, TEMPLATE) == ["Operator"]
+
+
+@pytest.mark.parametrize("value", ["n/a, run aborted", "n/a (no flow cell today)", "none",
+                                   "- 2 (typed with a dash)"])
+def test_values_with_content_count(tmp_path, value):
+    text = _fill(TEMPLATE.read_text()).replace("- Operator: some value", f"- Operator: {value}")
+    log = tmp_path / "log.md"
+    log.write_text(text)
+    assert missing_fields(log, TEMPLATE) == []
+
+
+def test_value_on_the_next_plain_line_counts():
+    values = log_values("- Date:\n2026-12-15\n- Operator: —\n- Parts in the flow path: -\n"
+                        "- Wavelength (nm): n/a\n- Column:\n## Instrument state\n"
+                        "- Flow rate (mL/min):\n| a | b |\n")
+    assert values["date"] == "2026-12-15"
+    assert values["column"] == ""
+    assert values["flow rate (ml/min)"] == ""
+    from analysis.logcheck import is_missing
+    assert all(is_missing(values[k]) for k in ("operator", "parts in the flow path",
+                                               "wavelength (nm)"))

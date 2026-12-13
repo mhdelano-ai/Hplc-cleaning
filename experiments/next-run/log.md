@@ -2,9 +2,10 @@
 
 Pre-filled copy of `experiments/logs/TEMPLATE.md` for Run 01 (instructions:
 `experiments/next-run/README.md`). Fill it **during** the run: these are the facts nobody can look up
-later. Replace every `<...>` placeholder; write `n/a` and the reason if a field doesn't apply. After the run,
-Claude moves it to `experiments/logs/YYYY-MM-DD_run-01_atp-baseline.md`. Check it with
-`python -m analysis.logcheck experiments/next-run/log.md`.
+later. Replace every `<...>` placeholder; write `n/a` and the reason if a field doesn't apply (a bare `n/a`
+or `-` counts as empty). Check it with `python -m analysis.logcheck experiments/next-run/log.md`. After the
+run, Claude moves it to `experiments/logs/YYYY-MM-DD_run-01_atp-baseline.md`, points the ledger rows to the
+new path and checks it again with `--final`.
 
 ## Run
 - Date: <required: YYYY-MM-DD>
@@ -23,14 +24,14 @@ Claude moves it to `experiments/logs/YYYY-MM-DD_run-01_atp-baseline.md`. Check i
 - Wavelength (nm): <required>
 - Detector connected during cleaner steps: no cleaner steps today
 - Lab temperature (°C): <optional>
-- Pressure at start, at method flow (psi): <required>
+- Pressure at start, at method flow (psi): <required: before the first injection; Claude uses it in the ATP comparison>
 - Pressure at end, at method flow (psi): <required>
 
 ## ATP standard
 - ATP salt form, supplier and lot: <required: e.g. disodium salt, supplier, lot>
 - Concentration and injection volume: <required: and whether they match the pre-coating reference>
 - Made up at (date, time): <required>
-- pH of the standard (meter): <required>
+- pH of the standard (meter): <required: must be 2–12; if not, don't inject it and tell Claude>
 
 ## Solutions (one row per solution; measure pH with a meter)
 
@@ -53,7 +54,8 @@ Claude moves it to `experiments/logs/YYYY-MM-DD_run-01_atp-baseline.md`. Check i
 ## Data
 - Empower project and sample set (name or ID): <required>
 - Processing method and integration end (min): <required: same method as the reference; end at least 5 min>
-- Raw files (data/raw/...): <required: file names, or "uploaded to Claude">
+- Raw files (data/raw/...): <required: file names, or "uploaded to Claude", or the branch they are on>
+- 12-12 conditions A, B, C in the export: <optional: the sample name, sample set or Injection Id of each, or "not exported">
 - Processed files (data/processed/...): <filled by Claude>
 - Analysis command and result: <filled by Claude>
 

@@ -148,6 +148,21 @@ def test_catalog_has_the_spec_codes_and_known_rulings(solutions, rulings):
             assert sol["in_system_ruling"] in ruling_ids, code
     assert catalog["ATP_STD"]["ph"] is None and catalog["ATP_STD"]["role"] == "readout"
     assert catalog["ATP_STD"]["multivalent_anion"]
+    # The superseded phosphate diagnostic is never allowed in-system (no ruling lifts it).
+    assert catalog["PHOSPHATE_BUF"]["in_system_ok"] == "no"
+    assert "docs/decisions.md decision log 2026-12-13" in catalog["PHOSPHATE_BUF"]["source"]
+
+
+def test_rulings_gates_text(rulings):
+    parsed = pc.parse_rulings(rulings)
+    # The pH 1–13 exception never covers needle washes.
+    assert "or needle wash" not in parsed["PH_PLUG_1_13"]["gates"]
+    assert "Never a needle wash" in parsed["PH_PLUG_1_13"]["gates"]
+    # D9 does not unlock the superseded phosphate diagnostic.
+    assert "phosphate" not in parsed["MULTIVALENT_WHILE_PAH"]["gates"].lower()
+    fixture = pc.parse_rulings(pd.read_csv(FIXTURE_RULINGS, dtype=str, keep_default_na=False))
+    for rid in ("PH_PLUG_1_13", "MULTIVALENT_WHILE_PAH"):
+        assert fixture[rid]["gates"] == parsed[rid]["gates"], rid
 
 
 def _normalize(text: str) -> str:
@@ -203,6 +218,19 @@ def test_protocol03_defers_on_exactly_three_rulings(solutions, rulings):
                                                                                    pc.ATTEST)
 
 
+def test_protocol03_has_water_blanks_around_each_atp_test(solutions, rulings):
+    df = read(P03_PLAN)
+    steps = list(df["step"])
+    tests = [s for s in steps if s.endswith("-test")]
+    assert tests == ["0-test", "1-test", "4-test"]
+    for t in tests:
+        i = steps.index(t)
+        for j in (i - 1, i + 1):
+            blank = df.iloc[j]
+            assert (blank["solution"], blank["delivery"], blank["detector"]) == (
+                "WATER", "inject", "connected"), (t, blank["step"])
+
+
 def test_protocol03_passes_when_its_rulings_are_approved(solutions, rulings):
     approved = approve(rulings, "PH_PLUG_1_13", "WATERS_PS_FE", "HNO3_0P1M_IN_SYSTEM")
     findings = check(P03_PLAN, solutions, approved)
@@ -210,12 +238,21 @@ def test_protocol03_passes_when_its_rulings_are_approved(solutions, rulings):
     step1 = pick(findings, step="1", rule="PH-PLUG")
     assert [f.verdict for f in step1] == [pc.PASS]
     assert "by ruling PH_PLUG_1_13" in step1[0].message and FAKE_SOURCE in step1[0].message
+    # Once the ruling has a source, the line no longer says the source is missing.
+    assert "not yet recorded" not in step1[0].message
+    assert "still to be recorded" not in step1[0].message
+
+
+def test_open_ph_ruling_says_the_source_is_not_recorded(solutions, rulings):
+    [step1] = pick(check(P03_PLAN, solutions, rulings), step="1", rule="PH-PLUG")
+    assert step1.verdict == pc.DEFER and "source not yet recorded" in step1.message
 
 
 @pytest.mark.parametrize("drop, rule", [
     (("4",), "END-PH13"),
     (("3", "3a"), "FE-GONE"),
     (("2b", "2c"), "PS-FE-APART"),
+    (("2e",), "PS-FE-APART"),  # Fe (2d) meets persulfate (2a) when the cycle repeats
 ])
 def test_protocol03_mutations_block(solutions, rulings, drop, rule):
     findings = check(drop_steps(P03_PLAN, *drop), solutions, rulings, P03_PLAN)
@@ -225,6 +262,23 @@ def test_protocol03_mutations_block(solutions, rulings, drop, rule):
     approved = approve(rulings, *pc.parse_rulings(rulings))
     findings = check(drop_steps(P03_PLAN, *drop), solutions, approved, P03_PLAN)
     assert pc.overall(findings) == pc.BLOCK and rule in rules(findings, pc.BLOCK)
+
+
+@pytest.mark.parametrize("use_fixture", [False, True])
+def test_protocol03_without_2e_blocks_on_the_cycle_wrap(solutions, rulings, use_fixture):
+    table = pd.read_csv(FIXTURE_RULINGS, dtype=str, keep_default_na=False) if use_fixture \
+        else rulings
+    findings = check(drop_steps(P03_PLAN, "2e"), solutions, table, P03_PLAN)
+    assert pc.overall(findings) == pc.BLOCK
+    [block] = pick(findings, pc.BLOCK, "PS-FE-APART")
+    assert block.step == "2a" and "2d" in block.message and "cycle repeats" in block.message
+
+
+def test_cli_protocol03_without_2e_blocks_with_fixture_rulings(capsys, tmp_path):
+    bad = tmp_path / "SYNTHETIC_p03_no_2e.csv"
+    drop_steps(P03_PLAN, "2e").to_csv(bad, index=False)
+    code, out, _ = run_cli(capsys, str(bad), "--rulings", str(FIXTURE_RULINGS))
+    assert code == 2 and "PS-FE-APART" in out and "OVERALL: BLOCK (exit 2)" in out
 
 
 def test_protocol03_without_ferrozine_check_blocks(solutions, rulings):
@@ -255,8 +309,11 @@ def test_proposed_next_blocks(solutions, rulings):
     assert pc.overall(findings) == pc.BLOCK
     assert rules(pick(findings, step="N3"), pc.BLOCK) == {"CL-NONE"}
     assert rules(pick(findings, step="N6"), pc.BLOCK) == {"CL-NONE", "PUMP-WATER"}
-    [phosphate] = pick(findings, pc.DEFER, "MULTI-ANION", step="N4")
-    assert phosphate.ruling_id == "MULTIVALENT_WHILE_PAH"
+    # The superseded phosphate diagnostic is BLOCKed by the catalog (in_system_ok=no).
+    [phosphate] = pick(findings, pc.BLOCK, step="N4")
+    assert phosphate.rule_id == "NOT-IN-SYSTEM" and "decisions.md" in phosphate.message
+    [multi] = pick(findings, pc.DEFER, "MULTI-ANION", step="N4")
+    assert multi.ruling_id == "MULTIVALENT_WHILE_PAH"
     [naoh] = pick(findings, pc.DEFER, "PH-PLUG", step="N5")
     assert naoh.ruling_id == "PH_PLUG_1_13"
     for step in ("N1", "N2", "N3-test", "N4-test", "N5-test", "N6-test"):
@@ -352,7 +409,8 @@ def test_ph_logic(solutions, rulings):
     [static] = pick(findings, step="static13", rule="PH-STATIC")
     assert static.verdict == pc.DEFER and static.ruling_id == "PH_STATIC_EXTREME"
     assert pick(findings, step="plug13", rule="PH-PLUG")[0].verdict == pc.DEFER
-    assert pick(findings, step="wash13", rule="PH-PLUG")[0].verdict == pc.DEFER
+    assert rules(pick(findings, step="wash13"), pc.BLOCK) >= {"PH-SPEC", "PUMP-WATER"}
+    assert not pick(findings, step="wash13", rule="PH-PLUG")
     assert rules(pick(findings, step="plug14"), pc.BLOCK) >= {"PH-SPEC", "NOT-IN-SYSTEM"}
     for step in ("static12", "plug2.1"):
         assert not [f for f in pick(findings, step=step) if f.rule_id.startswith("PH-")], step
@@ -362,6 +420,8 @@ def test_ph_logic(solutions, rulings):
     assert pick(findings, step="static13", rule="PH-STATIC")[0].verdict == pc.PASS
     assert pick(findings, step="plug13", rule="PH-PLUG")[0].verdict == pc.PASS
     assert pick(findings, step="flush13", rule="PH-SPEC")[0].verdict == pc.BLOCK
+    assert rules(pick(findings, step="wash13"), pc.BLOCK) >= {"PH-SPEC", "PUMP-WATER"}
+    assert not pick(findings, step="wash13", verdict=pc.PASS, ruling="PH_PLUG_1_13")
     rejected = edit(rulings, "PH_STATIC_EXTREME", status="rejected")
     findings = check(df, solutions, rejected)
     assert pick(findings, step="static13", rule="PH-STATIC")[0].verdict == pc.BLOCK
@@ -473,6 +533,121 @@ def test_overall():
     assert pc.overall([f(pc.DEFER), f(pc.BLOCK), f(pc.PASS)]) == pc.BLOCK
 
 
+@pytest.mark.parametrize("code", ["NAOH_0P1M", "CITRIC_0P1M", "PS_0P1M", "NH4OH_10PCT",
+                                  "ATP_STD"])
+def test_needle_wash_other_than_water_blocks(solutions, rulings, code):
+    df = plan(row("w", code, delivery="wash"))
+    for table in (rulings, approve(rulings, *pc.parse_rulings(rulings))):
+        findings = check(df, solutions, table)
+        assert pc.overall(findings) == pc.BLOCK
+        [block] = pick(findings, pc.BLOCK, "PUMP-WATER")
+        assert "needle wash" in block.message
+        # The pH 1–13 ruling never covers a needle wash.
+        assert not pick(findings, rule="PH-PLUG")
+
+
+def test_water_needle_wash_passes(solutions, rulings):
+    findings = check(plan(row("w", "WATER", delivery="wash")), solutions, rulings)
+    assert pc.overall(findings) == pc.PASS and not pick(findings, rule="PUMP-WATER")
+
+
+def test_needle_wash_exemption_for_the_protocol05_insystem_route(solutions, rulings):
+    # Protocol 05's in-system sequence fills the wash lines on purpose.
+    findings = check(plan(row("I2", "NH4OH_10PCT", delivery="wash", route="p05-insystem")),
+                     solutions, rulings)
+    assert not pick(findings, rule="PUMP-WATER") and pc.overall(findings) == pc.PASS
+    findings = check(plan(row("I5", "CITRIC_0P1M", delivery="wash", route="p05-insystem")),
+                     solutions, rulings)
+    assert not pick(findings, rule="PUMP-WATER")
+    assert deferred(findings) == {"MULTIVALENT_WHILE_PAH"}
+    # The pH limit still applies on that route: pH 13 in the wash lines is a BLOCK.
+    findings = check(plan(row("x", "NAOH_0P1M", delivery="wash", route="p05-insystem")),
+                     solutions, rulings)
+    assert rules(findings, pc.BLOCK) == {"PH-SPEC"}
+
+
+def test_phosphate_in_system_blocks_even_with_d9_approved_and_a_ph(solutions, rulings):
+    catalog = solutions.copy()
+    catalog.loc[catalog["code"] == "PHOSPHATE_BUF", ["ph", "ph_basis"]] = ["7", "measured"]
+    approved = approve(rulings, *pc.parse_rulings(rulings))
+    for delivery in ("plug", "inject", "static"):
+        findings = check(plan(row("p", "PHOSPHATE_BUF", delivery=delivery)), catalog, approved)
+        assert pc.overall(findings) == pc.BLOCK, delivery
+        assert rules(findings, pc.BLOCK) == {"NOT-IN-SYSTEM"}, delivery
+
+
+def test_ferrozine_check_before_the_nitric_acid_blocks(solutions, rulings):
+    fixture = pd.read_csv(FIXTURE_RULINGS, dtype=str, keep_default_na=False)
+    early = plan(row("2a", "PS_0P1M"), row("2b", "WATER", delivery="flush"),
+                 row("2d", "FESO4_10MM"), row("2e", "WATER", delivery="flush"),
+                 row("3a", "FERROZINE_CHECK", "bench", "assay"),
+                 row("3", "HNO3_0P1M"), row("3r", "WATER", delivery="flush"),
+                 row("4", "NAOH_0P1M"))
+    findings = check(early, solutions, fixture)
+    [block] = pick(findings, pc.BLOCK, "FE-GONE")
+    assert block.step == "4" and "after the last HNO3 step" in block.message
+    # The same plan with the check after the acid passes.
+    ordered = early.iloc[[0, 1, 2, 3, 5, 6, 4, 7]].reset_index(drop=True)
+    findings = check(ordered, solutions, fixture)
+    assert not pick(findings, rule="FE-GONE") and pc.overall(findings) == pc.PASS
+
+
+@pytest.mark.parametrize("rows, rule, step", [
+    # Persulfate last, Fe first: they meet when the cycle repeats.
+    ((("f", "FESO4_10MM"), ("w", "WATER", "flush"), ("p", "PS_0P1M")), "PS-FE-APART", "f"),
+    # Ammonia first, persulfate last.
+    ((("n", "NH4OH_10PCT"), ("w", "WATER", "flush"), ("p", "PS_0P1M")), "PS-NO-ASC-NH3", "n"),
+])
+def test_in_system_neighbour_rules_wrap_around_a_cycle(solutions, rulings, rows, rule, step):
+    df = plan(*(row(r[0], r[1], delivery=r[2] if len(r) > 2 else "plug", count="5")
+                for r in rows))
+    findings = check(df, solutions, rulings)
+    [block] = pick(findings, pc.BLOCK, rule)
+    assert block.step == step and "cycle repeats" in block.message
+    # Without the repeat (count 1) the rows never meet.
+    once = df.assign(count="1")
+    assert not pick(check(once, solutions, rulings), pc.BLOCK, rule)
+
+
+def test_bench_neighbour_rules_wrap_around_a_cycle(solutions, rulings):
+    sds = plan(row("w", "WATER", "bench", "push", count="3"),
+               row("s", "SDS_NAOH", "bench", "soak", count="3"))
+    [block] = pick(check(sds, solutions, rulings), pc.BLOCK, "SDS-RINSE")
+    assert block.step == "w" and "cycle repeats" in block.message
+    naocl = plan(row("a", "CITRIC_0P1M", "bench", "soak", count="2"),
+                 row("w", "WATER", "bench", "push", count="2"),
+                 row("b", "NAOCL_0P5PCT", "bench", "soak", count="2"))
+    [block] = pick(check(naocl, solutions, rulings), pc.BLOCK, "NAOCL-MIX")
+    assert block.step == "b" and "CITRIC_0P1M" in block.message
+    organic = plan(row("o", "IPA_WATER_FA", "bench", "soak", count="2"),
+                   row("n", "NAOH_1M", "bench", "soak", count="2"))
+    [block] = pick(check(organic, solutions, rulings), pc.BLOCK, "NAOH-ORGANIC")
+    assert block.step == "o" and "cycle repeats" in block.message
+    # Different counts are not one cycle: no wrap-around.
+    split = plan(row("w", "WATER", "bench", "push", count="2"),
+                 row("s", "SDS_NAOH", "bench", "soak", count="3"))
+    assert not pick(check(split, solutions, rulings), rule="SDS-RINSE")
+
+
+def test_cycles_are_consecutive_rows_with_the_same_count_above_one(solutions):
+    catalog = pc.parse_solutions(solutions)
+    rows = pc.parse_plan(read(P03_PLAN), catalog, P03_PLAN)
+    assert [(rows[a].step, rows[b].step) for a, b in pc._cycles(rows)] == [("2a", "2e")]
+
+
+@pytest.mark.parametrize("role", ["diagnostic", "readout", "assay"])
+def test_persulfate_row_of_any_role_does_not_crash(solutions, rulings, role):
+    extra = solutions[solutions["code"] == "PS_0P1M"].copy()
+    extra["code"], extra["role"] = "SYNTHETIC_PS", role
+    catalog = pd.concat([solutions, extra], ignore_index=True)
+    findings = check(plan(row("p", "SYNTHETIC_PS")), catalog, rulings)
+    [block] = pick(findings, pc.BLOCK, "END-PH13")
+    assert block.step == "p"
+    ended = check(plan(row("p", "SYNTHETIC_PS"), row("w", "WATER", delivery="flush"),
+                       row("n", "NAOH_0P1M")), catalog, rulings)
+    assert not pick(ended, rule="END-PH13")
+
+
 # --------------------------------------------------------------------------- input errors
 
 
@@ -483,6 +658,10 @@ def test_overall():
     (dict(detector="maybe"), "detector"),
     (dict(route="p99"), "route"),
     (dict(count="2.5"), "count"),
+    (dict(count="inf"), "finite"),
+    (dict(count="nan"), "finite"),
+    (dict(duration_min="inf"), "finite"),
+    (dict(temp_c="-inf"), "finite"),
 ])
 def test_bad_plan_rows_are_input_errors(solutions, rulings, bad, match):
     good = row("x", "WATER", delivery="flush")
@@ -513,6 +692,26 @@ def test_cli_input_error_exits_3(capsys, tmp_path):
     assert exc.value.code == 3
 
 
+def test_cli_non_finite_count_exits_3(capsys, tmp_path):
+    bad = tmp_path / "SYNTHETIC_inf_plan.csv"
+    plan(row("A", "WATER", delivery="flush", count="inf")).to_csv(bad, index=False)
+    code, out, err = run_cli(capsys, str(bad))
+    assert code == 3 and "finite" in err and "Traceback" not in err
+
+
+def test_cli_unexpected_error_exits_3_not_defer(capsys, monkeypatch):
+    def boom(*args, **kwargs):
+        raise IndexError("list index out of range")
+    monkeypatch.setattr(pc, "check_plan", boom)
+    code, out, err = run_cli(capsys, NEXT_RUN, P03_PLAN)
+    assert code == 3
+    assert "INPUT ERROR: unexpected error (IndexError" in err
+    assert "ALL PLANS: INPUT ERROR (exit 3)" in out
+    monkeypatch.setattr(pc, "parse_rulings", boom)
+    code, _, err = run_cli(capsys, NEXT_RUN)
+    assert code == 3 and "unexpected error" in err
+
+
 # --------------------------------------------------------------------------- CLI and output
 
 
@@ -538,6 +737,19 @@ def test_cli_text_sections(capsys):
     # The checklist is deduplicated: ATP pH appears three times in the plan, once here.
     checklist = out[out.index("Confirm on the day:"):out.index("OVERALL:")]
     assert checklist.count("pH of ATP_STD") == 1
+
+
+def test_cli_footer_is_for_reference_only_on_block_and_record_plans(capsys):
+    code, out, _ = run_cli(capsys, PROPOSED)
+    assert code == 2
+    assert "Decisions needed (for reference only: the plan is BLOCKed" in out
+    assert "Also needed (for reference only: the plan is BLOCKed" in out
+    assert "Decisions needed: " not in out and "Also needed: " not in out
+    code, out, _ = run_cli(capsys, AS_RUN)
+    assert code == 1
+    assert "Decisions needed (for reference only: an as-run plan is a record" in out
+    code, out, _ = run_cli(capsys, P03_PLAN)
+    assert "for reference only" not in out
 
 
 def test_cli_with_fixture_rulings_passes_and_lists_rulings_used(capsys):

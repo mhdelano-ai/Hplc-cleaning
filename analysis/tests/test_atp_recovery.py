@@ -112,16 +112,32 @@ def test_rsd_is_reported_not_judged():
     assert row["verdict"] == "PASS"
 
 
-def test_too_few_replicates_fails():
+def test_too_few_replicates_is_incomplete_not_fail():
+    # safety-18 / A2: fewer injections than --min-replicates is missing data, not a FAIL
     rows = REF + [r for r in _good_step() if r[2] != 4]
     row = compare(_full(rows)).iloc[0]
-    assert row["replicates_ok"] is False
-    assert row["verdict"] == "FAIL"
-    assert "2 ATP injection(s) (min 3)" in outcome_line(row)
+    assert row["replicates_ok"] is None
+    assert row["verdict"] == "INCOMPLETE"
+    assert "not checked: replicates (2 of 3 ATP injections)" in outcome_line(row)
+
+
+def test_single_trace_at_full_recovery_is_incomplete():
+    rows = REF + [("2026-12-12_C", "atp", 1, 100.0, 1.10, 1, 2000.0)]
+    row = compare(_full(rows)).iloc[0]
+    assert row["verdict"] == "INCOMPLETE"
+    line = outcome_line(row)
+    assert line.startswith("2026-12-12_C: INCOMPLETE — recovery 100 % (min 95), tailing +0 %")
+    assert "replicates (1 of 3 ATP injections)" in line and "failed" not in line
+
+
+def test_too_few_replicates_does_not_hide_a_failure():
+    rows = REF + [("s", "atp", 1, 50.0, 1.10, 1, 2000.0)]
+    row = compare(_full(rows)).iloc[0]
+    assert row["verdict"] == "FAIL" and row["failed"] == "recovery"
 
 
 @pytest.mark.parametrize("blank_area, loq, expected", [
-    (0.0, None, True), (math.nan, None, True), (3.0, None, None),
+    (0.0, None, True), (math.nan, None, None), (math.nan, 5.0, None), (3.0, None, None),
     (3.0, 5.0, True), (5.0, 5.0, True), (6.0, 5.0, False),
 ])
 def test_blank_after_atp(blank_area, loq, expected):
@@ -130,6 +146,17 @@ def test_blank_after_atp(blank_area, loq, expected):
     assert row["blank_ok"] is expected
     verdict = {True: "PASS", None: "INCOMPLETE", False: "FAIL"}[expected]
     assert row["verdict"] == verdict
+
+
+def test_empty_blank_area_is_not_entered_not_clean():
+    # code-8 / safety-0 / A1: an empty cell is "no value entered", never a clean blank
+    rows = REF + [r if r[2] != 5 else (*r[:3], math.nan, *r[4:]) for r in _good_step()]
+    row = compare(_full(rows), blank_loq=5.0).iloc[0]
+    assert row["blank_ok"] is None and row["verdict"] == "INCOMPLETE"
+    assert "not checked: blank (no value entered)" in outcome_line(row)
+    # a failing blank still wins over an empty one
+    rows.append(("run01", "blank", 6, 9.0, None, None, 2050.0))
+    assert compare(_full(rows), blank_loq=5.0).iloc[0]["blank_ok"] is False
 
 
 def test_blank_before_atp_only_is_not_checked():
@@ -178,6 +205,51 @@ def test_bad_sample_type_and_bad_numbers():
         compare(df)
 
 
+def test_zero_reference_is_a_clear_error(tmp_path, capsys):
+    # code-16 / A3
+    rows = [("reference", "atp", i, 0.0, 1.1, 1, 2000.0) for i in (1, 2, 3)] + _good_step()
+    with pytest.raises(ValueError, match="reference mean area is 0"):
+        compare(_full(rows))
+    path = tmp_path / "SYNTHETIC_zero_ref.csv"
+    _full(rows).to_csv(path, index=False)
+    assert main([str(path), "--root", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "reference mean area is 0" in err and "Traceback" not in err
+
+
+def test_old_and_new_format_files_together(tmp_path, capsys):
+    # code-16 / A3: sample_type is filled per file before the files are joined
+    old = tmp_path / "SYNTHETIC_old_ref.csv"
+    _old([("reference", 1, 100.0, 1.10), ("reference", 2, 101.0, 1.10),
+          ("reference", 3, 99.0, 1.10)]).to_csv(old, index=False)
+    run = tmp_path / "SYNTHETIC_run.csv"
+    _full(_good_step()).to_csv(run, index=False)
+    assert main([str(old), str(run), "--root", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "run01: INCOMPLETE — recovery 98 %" in out  # no reference pressure: not checked
+    assert "not checked: pressure." in out
+
+
+@pytest.mark.parametrize("args", [["--loq", "nan"], ["--ref-pressure", "inf"],
+                                  ["--ref-pressure", "0"], ["--loq", "-1"]])
+def test_cli_rejects_non_finite_options(tmp_path, args):
+    path = tmp_path / "SYNTHETIC_x.csv"
+    _full(REF + _good_step()).to_csv(path, index=False)
+    with pytest.raises(SystemExit) as exc:
+        main([str(path), *args, "--root", str(tmp_path)])
+    assert exc.value.code == 2
+
+
+def test_cli_unreadable_csv_is_an_error(tmp_path, capsys):
+    path = tmp_path / "SYNTHETIC_empty.csv"
+    path.write_text("")
+    assert main([str(path), "--root", str(tmp_path)]) == 2
+    assert "can't read it as a CSV" in capsys.readouterr().err
+    path.write_text("area\n1\n")
+    assert main([str(path), "--root", str(tmp_path)]) == 2
+    assert "missing columns: ['step']" in capsys.readouterr().err
+
+
 def test_text_numbers_with_thousands_separators():
     df = pd.DataFrame({"step": ["reference", "s"], "sample_type": ["atp", "atp"],
                        "area": ["1,000,000", "950,000.0"]})
@@ -197,7 +269,7 @@ def test_parse_number_empty(text):
     assert math.isnan(parse_number(text))
 
 
-@pytest.mark.parametrize("text", ["1,5", "12a", "1.2.3", "1,23"])
+@pytest.mark.parametrize("text", ["1,5", "12a", "1.2.3", "1,23", "0,187", "0,011", "-0,500"])
 def test_parse_number_unreadable(text):
     assert parse_number(text) is None
 

@@ -26,13 +26,13 @@ precheck and updates `STATUS.md`.
 |---|---|---|---|---|
 | D1 | pH limit for in-system injection plugs: 2–12 or 1–13? | Protocol 03 steps 1, 3, 4 | You + Waters (W1, W2) | Open |
 | D2 | Can persulfate, Fe²⁺, 0.1 M HNO₃ and SDS go through the valve and flow cell? | Protocol 03 steps 2–3 | Waters (W3–W6) | Open |
-| D3 | Where is the pre-coating ATP reference, and what were its conditions? | Every ATP pass/fail | You (Empower) | Open, Run 01 part A |
+| D3 | Where is the pre-coating ATP reference, and what were its conditions? If it can't be found, what then? | Every ATP pass/fail | You (Empower) | Open, Run 01 part A |
 | D4 | Route for the PEEK parts: bench strip (protocol 05) or in-system (protocol 03)? | Everything after Run 01 | You | Open, after Run 01 |
 | D5 | Protocol 04 numbers: blank LOQ, pre-coating pressure, the RSD rule, what counts as a "change" | Complete ATP verdicts; protocol 03 step 5 | You | Open |
 | D6 | Orders: new 0.010 in PEEK tubing; which needle and loop are fitted; spares | Protocol 06, so the bench strip | You | Open |
 | D7 | Replace the superseded NaCl diagnostic with a chloride-free one, or skip it? | Nothing on the critical path | You | Open |
-| D8 | Protocol 06 in-system variant uses HCl at pH 3 against protocol 03's rules | Protocol 06 in-system variant | You | Open |
-| D9 | Multivalent anions (citrate, phosphate) in-system while PAH may remain | Protocol 05 step I5; phosphate diagnostic | You | Open |
+| D8 | Protocol 06 in-system variant (HCl at pH 3 and 1 % NH₄OH as mobile phase) against protocol 03's rules | Protocol 06 in-system variant | You | Open |
+| D9 | Multivalent anions (such as citrate) in-system while PAH may remain | Protocol 05 step I5 (0.1 M citric acid), so the in-system half of route (a) | You | Open |
 | D10 | Detector left connected during a cleaner step | Any such step | You | Open (default: disconnect) |
 | D11 | A solvent that can swell PEEK (THF, dichloromethane, DMSO) in a plan | Any such step (none planned) | You | Open (not needed now) |
 
@@ -74,6 +74,15 @@ precheck and updates `STATUS.md`.
   - the number of injections
   - system pressure, if it was recorded
 - **Where:** Run 01, part A.
+- **If it can't be found** (or its conditions, such as the ATP concentration, were never recorded): tell
+  Claude what you checked. Claude records it here. Run 01's data are still saved and processed; without a
+  reference, the ATP comparison gives no verdict. The options, for you to decide:
+  - (a) Keep looking: the Empower project and its audit trail, a lab notebook, a colleague who ran it.
+  - (b) Once new, uncoated PEEK tubing and loop are fitted, run a fresh reference on the uncoated parts.
+    This is approximate: the needle and the valve would still be the original parts. Don't use the
+    tubing piece kept as the protocol 06 negative control (D6).
+  - (c) No reference: report Run 01 and later runs relative to Run 01. That shows a trend only; no run
+    can PASS.
 
 ### D4 — Route for the PEEK parts after Run 01
 
@@ -81,8 +90,13 @@ precheck and updates `STATUS.md`.
   - This has been the recommended route since 2026-12-12.
   - Judgment estimates in `docs/confidence-assessment.md`: ≈ 93 % for cleaning alone, ≈ 98 % with verify and
     replace.
-  - Needs: the new tubing (D6) and the protocol 06 assay conditions read first. The parts come off the
-    instrument, and there are no spares.
+  - Needs:
+    - the new tubing (D6)
+    - the protocol 06 assay conditions read first (the cited papers)
+    - the I-sequence written as `experiments/plans/protocol-05-insystem.csv` and prechecked. It isn't a
+      checked plan yet. Its I5 citric acid step waits on D9, and on D10 if the detector stays connected
+    - D8, for the protocol 06 in-system variant on the valve and flow cell
+  - The parts come off the instrument, and there are no spares.
 - **(b) In-system protocol 03.** Needs rulings from D1 and D2.
 - **(c) Replace the parts.** There are no spares, and the part numbers are unknown (D6).
 - Run 01's numbers help you choose. The choice is yours.
@@ -90,7 +104,8 @@ precheck and updates `STATUS.md`.
 ### D5 — Protocol 04 numbers
 
 - **Blank LOQ:** the area above which a peak in a blank counts as ghost ATP. Until it's set, a blank with any
-  peak is "not checked".
+  peak is "not checked". A blank area of 0 is clean; an empty blank area (no value entered) is always "not
+  checked".
 - **Pre-coating pressure** at 0.2 mL/min. Until it's known, the ±10 % pressure check is "not checked".
 - **"Within reference RSD"** (protocol 04). Possible readings:
   - (i) |recovery − 100 %| ≤ the reference RSD
@@ -129,9 +144,13 @@ precheck and updates `STATUS.md`.
 
 ### D8 — Protocol 06 in-system variant vs protocol 03's rules
 
-- **The conflict.** The in-system dye assay uses pH 3 water made with HCl as the mobile phase, and AO7 at pH 3.
-  Both conflict with protocol 03 hard rule 1 ("No chloride anywhere") and with "The pump only ever pumps
-  water".
+- **The conflicts.** The in-system dye assay (protocol 06):
+  - uses pH 3 water made with HCl as the mobile phase, and AO7 at pH 3. Both conflict with protocol 03
+    hard rule 1 ("No chloride anywhere") and with "The pump only ever pumps water";
+  - switches the mobile phase to 1 % NH₄OH to desorb the dye (step 4). That conflicts with "The pump only
+    ever pumps water";
+  - runs one more I2–I7 round from protocol 05 for the plateau test (step 5). Its I5 (citric acid) is
+    decision D9.
 - **Options:**
   - (a) Protocol 03's rules apply only while the persulfate route is planned or has been used, and this is
     recorded.
@@ -146,8 +165,12 @@ precheck and updates `STATUS.md`.
 - Protocol 05 step I5 uses 0.1 M citric acid with 1 h static holds, followed by NH₄OH at pH ≈ 12 (I6).
 - On 2026-12-12, condition B came after 10 % citric acid. The run log's working hypothesis is an exposed or
   gelled PAH surface; that is UNVERIFIED.
-- The precheck marks any in-system multivalent cleaner or diagnostic as DEFER, with ruling
-  `MULTIVALENT_WHILE_PAH`. This is a judgment ruling, so you decide it, step by step or for all steps.
+- The precheck marks an in-system multivalent cleaner or diagnostic as DEFER, with ruling
+  `MULTIVALENT_WHILE_PAH`, or as BLOCK if it comes after the last persulfate or iron step. No ruling lifts
+  that BLOCK. `MULTIVALENT_WHILE_PAH` is a judgment ruling, so you decide it, step by step or for all
+  steps.
+- D9 does not cover the superseded phosphate / medronic acid injection. That stays BLOCKed:
+  `PHOSPHATE_BUF` has in_system_ok=no in `experiments/solutions.csv` (decision log, 2026-12-13).
 
 ### D10 — Detector connected during a cleaner step
 
@@ -168,8 +191,8 @@ precheck and updates `STATUS.md`.
 
 | Date | Decision | By | Evidence | Used in |
 |---|---|---|---|---|
-| 2026-12-13 | The 2026-12-12 run log's NaCl injection, phosphate / medronic acid injection and ~10 mM NaCl mobile phase are **superseded**: they conflict with protocol 03 hard rules 1–2 and "The pump only ever pumps water", which were written later the same day | Recorded by Claude from protocol 03's own rules. To reverse it, change protocol 03 | `protocols/03-in-system-cleaning.md` hard rules | `experiments/plans/2026-12-12_proposed-next.csv` → precheck BLOCK |
-| 2026-12-13 | Run 01 (water and ATP only) comes before any further chemistry | Claude's proposal; you decide when to run it | All decisions ahead need ATP numbers against the reference | `experiments/next-run/` |
+| 2026-12-13 | The 2026-12-12 run log's NaCl injection, phosphate / medronic acid injection and ~10 mM NaCl mobile phase are **superseded**: they conflict with protocol 03 hard rules 1–2 and "The pump only ever pumps water", which were written later the same day | Recorded by Claude from protocol 03's own rules. To reverse it, change protocol 03 | `protocols/03-in-system-cleaning.md` hard rules | `experiments/plans/2026-12-12_proposed-next.csv` → precheck BLOCK; `experiments/solutions.csv` (`PHOSPHATE_BUF` in_system_ok=no) |
+| 2026-12-13 | Run 01 (water and ATP only) comes before any further chemistry | Claude's proposal; you decide when to run it | Several decisions ahead (D4, D5; protocol 03 steps 1 and 5) need ATP numbers against the reference | `experiments/next-run/` |
 | 2026-12-12 (evening) | Protocol 03 revised for a PAH-only residue: NaOH → Fe²⁺/persulfate → HNO₃ → NaOH. The pump pumps only water. Injection plugs pH 1–13 (source to be recorded) | You | Commit d3a14f9 | Protocol 03 |
 | 2026-12-12 | Working assumption: only PAH remains in the flow path (to confirm with TBO, protocol 06) | You | Protocol 03 header | Protocol 03 |
 | 2026-12-12 | Condition C baseline drift was TUV warm-up | You (operator) | Run log, commit efe0fd9 | Run log |

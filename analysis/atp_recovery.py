@@ -1,17 +1,19 @@
 """Compare ATP flow-injection results after each step to the pre-coating reference (protocol 04).
 
 Input: one or more tidy CSVs (made by `python -m analysis.ingest`, or typed into
-experiments/next-run/atp_results.csv). Columns, in this order:
+experiments/next-run/atp_results.csv). Several files are joined. Columns, in this order:
     step, sample_type, injection, area, height, tailing, width_50, rt_min, peaks_in_window,
     pressure_psi, sample_name, run_date, sample_set, notes, source_file
-Required: step, area. sample_type is atp or blank; without the column every row counts as atp.
+Required: step, area. sample_type is atp or blank; a file without the column counts as all atp.
 Rows with step == "reference" are the pre-coating runs from this system (decision D3).
 
 Checks per step (protocol 04 pass criteria; thresholds are the proposed values, decision D5):
     recovery    mean ATP area >= recovery_min % of the reference mean
     tailing     mean tailing within +-tailing_tol % of the reference mean
-    replicates  at least min_replicates ATP injections
-    blank       blanks injected after an ATP injection show no ATP peak above the LOQ
+    replicates  at least min_replicates ATP injections (fewer: not checked, so INCOMPLETE)
+    blank       blanks injected after an ATP injection show no ATP peak above the LOQ.
+                Clean = area 0, or at most --loq. An empty blank area is "not checked:
+                blank (no value entered)": in the hand-entry sheet, type 0 for no peak.
     pressure    mean pressure within +-pressure_tol % of the reference pressure
     split_peak  no ATP injection with more than one peak in the window
 Area RSD (step and reference) is reported, not judged (D5: how to read "within reference RSD").
@@ -19,8 +21,10 @@ Verdict: FAIL if any check fails; else INCOMPLETE if any check could not be made
 An ATP-test PASS is never "polymer removed": pair it with protocol 06.
 
 Usage:
-    python -m analysis.atp_recovery data/processed/FILE.csv [MORE.csv ...] [--loq AREA]
-        [--ref-pressure PSI] [--recovery-min 95] [--tailing-tol 10] [--pressure-tol 10] [-o OUT.csv]
+    python -m analysis.atp_recovery data/processed/<reference>.csv data/processed/<run>.csv
+        [--loq AREA] [--ref-pressure PSI] [--recovery-min 95] [--tailing-tol 10]
+        [--pressure-tol 10] [--min-replicates 3] [-o OUT.csv]
+A run's pressure comes from ingest --pressure (the run log's "Pressure at start").
 """
 
 from __future__ import annotations
@@ -62,15 +66,17 @@ OUTPUT_COLUMNS = [
 CAVEAT = "ATP-test verdict only; not proof the polymer is gone (protocol 06)."
 
 _PLAIN_NUMBER = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
-_THOUSANDS = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d*)?([eE][+-]?\d+)?$")
+# thousands groups; the first group never starts with 0 ("0,187" is a decimal comma)
+_THOUSANDS = re.compile(r"^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?([eE][+-]?\d+)?$")
 _EMPTY_TOKENS = {"", "-", "--", "---", "n/a", "na", "nan", "none"}
 
 
 def parse_number(value) -> float | None:
     """Parse one cell. Empty -> nan. "1,234.5" -> 1234.5. Unreadable text -> None.
 
-    Commas are accepted only as thousands separators (groups of three digits), so a decimal
-    comma such as "1,5" is reported as unreadable instead of being misread.
+    Commas are accepted only as thousands separators (groups of three digits after a first
+    group that does not start with 0), so a decimal comma such as "1,5" or "0,187" is reported
+    as unreadable instead of being misread. ingest refuses decimal-comma files outright.
     """
     if value is None:
         return math.nan
@@ -141,27 +147,40 @@ def _col(frame: pd.DataFrame, name: str) -> pd.Series | None:
     return frame[name] if name in frame.columns else None
 
 
-def _blank_ok(step_rows: pd.DataFrame, loq: float | None) -> bool | None:
+def _blank_check(step_rows: pd.DataFrame, loq: float | None) -> tuple[bool | None, str]:
+    """(blank_ok, reason it was not checked). Clean = area 0, or area <= loq.
+
+    An empty (NaN) area is "no value entered", never clean: in the hand-entry sheet an empty
+    cell means nobody typed a number. (ingest writes 0 for an exported blank with no peak.)
+    """
     blanks = step_rows[step_rows["sample_type"] == "blank"]
     atp = step_rows[(step_rows["sample_type"] == "atp") & step_rows["area"].notna()]
     inj = _col(step_rows, "injection")
     if inj is not None and inj.notna().all() and len(atp):
         blanks = blanks[blanks["injection"] > atp["injection"].min()]
     if blanks.empty:
-        return None
+        return None, ""
     results = []
+    empty = False
     for area in blanks["area"]:
-        if pd.isna(area) or area == 0:
+        if pd.isna(area):
+            results.append(None)
+            empty = True
+        elif area == 0:
             results.append(True)
         elif loq is None:
             results.append(None)
         else:
             results.append(bool(area <= loq))
     if False in results:
-        return False
+        return False, ""
     if None in results:
-        return None
-    return True
+        return None, ("no value entered" if empty else "")
+    return True, ""
+
+
+def _blank_ok(step_rows: pd.DataFrame, loq: float | None) -> bool | None:
+    return _blank_check(step_rows, loq)[0]
 
 
 def _within(value: float, ref: float, tol_pct: float) -> bool | None:
@@ -181,6 +200,9 @@ def compare(
 ) -> pd.DataFrame:
     """One row per step (in file order) with the protocol 04 checks and a verdict.
 
+    Each *_ok is True, False or None (not checked). `failed` and `not_checked` are ";"-joined
+    check names; a not-checked name may carry its reason in brackets, e.g.
+    "replicates (1 of 3 ATP injections)" or "blank (no value entered)".
     Steps without any ATP area yet are left out; their names are in result.attrs["no_data_steps"].
     """
     df = _prepare(df)
@@ -199,6 +221,11 @@ def compare(
             "the reference rows have no areas yet: enter the pre-coating reference (decision D3)"
         )
     ref_area = float(ref_areas.mean())
+    if not ref_area > 0:
+        raise ValueError(
+            f"the reference mean area is {ref_area:g}: recovery can't be computed. Check the "
+            "reference rows (an area of 0 means no ATP peak in the pre-coating reference)."
+        )
     ref_tail = _mean(_col(ref, "tailing"))
     ref_press = ref_pressure if ref_pressure is not None else _mean(_col(ref_all, "pressure_psi"))
 
@@ -224,16 +251,24 @@ def compare(
             split_ok = None
         else:
             split_ok = bool((peaks.dropna() <= 1).all())
+        blank_ok, blank_why = _blank_check(rows_step, blank_loq)
+        enough = len(atp) >= min_replicates
         ok = {
             "recovery": bool(recovery >= recovery_min),
             "tailing": None if pd.isna(tail_change) else bool(abs(tail_change) <= tailing_tol),
-            "replicates": bool(len(atp) >= min_replicates),
-            "blank": _blank_ok(rows_step, blank_loq),
+            # too few injections is missing data, not a failed test: INCOMPLETE
+            "replicates": True if enough else None,
+            "blank": blank_ok,
             "pressure": _within(_mean(_col(rows_step, "pressure_psi")), ref_press, pressure_tol),
             "split_peak": split_ok,
         }
+        why = {
+            "replicates": "" if enough else f"{len(atp)} of {min_replicates} ATP injections",
+            "blank": blank_why,
+        }
         failed = [c for c in CHECKS if ok[c] is False]
-        not_checked = [c for c in CHECKS if ok[c] is None]
+        not_checked = [f"{c} ({why[c]})" if why.get(c) else c
+                       for c in CHECKS if ok[c] is None]
         verdict = "FAIL" if failed else ("INCOMPLETE" if not_checked else "PASS")
         rows.append({
             "step": step,
@@ -268,14 +303,15 @@ def outcome_line(
     tailing_tol: float = TAILING_TOL_PCT,
     min_replicates: int = MIN_REPLICATES,
 ) -> str:
-    """One outcome sentence for a compare() row (the "outbox" message for one ATP test)."""
+    """One outcome sentence for a compare() row (the "outbox" message for one ATP test).
+
+    Checks not made carry their reason, e.g. "not checked: replicates (1 of 3 ATP injections),
+    blank (no value entered)".
+    """
     parts = [
         f"recovery {_fmt(row['recovery_pct'], '.0f')} % (min {recovery_min:g})",
         f"tailing {_fmt(row['tailing_change_pct'], '+.0f')} % (±{tailing_tol:g})",
     ]
-    rep_ok = row["replicates_ok"]
-    if rep_ok is not None and not pd.isna(rep_ok) and not bool(rep_ok):
-        parts.append(f"{int(row['n_atp'])} ATP injection(s) (min {min_replicates})")
     text = f"{row['step']}: {row['verdict']} — " + ", ".join(parts)
     for key, label in (("failed", "failed"), ("not_checked", "not checked")):
         names = "" if pd.isna(row[key]) else str(row[key])
@@ -294,20 +330,56 @@ def _resolve(path: str, root: Path) -> Path:
 
 
 def read_tidy(paths: list[Path]) -> pd.DataFrame:
-    frames = [
-        pd.read_csv(p, dtype=str, keep_default_na=False, encoding="utf-8-sig") for p in paths
-    ]
-    return pd.concat(frames, ignore_index=True)
+    """Read and join tidy CSVs. A file without sample_type is all atp (filled per file)."""
+    frames = []
+    for p in paths:
+        try:
+            frame = pd.read_csv(p, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+        except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError) as exc:
+            raise ValueError(f"{p.name}: can't read it as a CSV ({exc})") from exc
+        missing = REQUIRED_COLUMNS - set(frame.columns)
+        if missing:
+            raise ValueError(f"{p.name}: missing columns: {sorted(missing)}")
+        if "sample_type" not in frame.columns:
+            frame["sample_type"] = "atp"  # old format: ATP rows only
+        frames.append(frame)
+    return pd.concat(frames, ignore_index=True).fillna("")
+
+
+def _finite(kind: str):
+    def parse(text: str) -> float:
+        try:
+            value = float(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+        if not math.isfinite(value) or value < 0 or (kind == "positive" and value == 0):
+            raise argparse.ArgumentTypeError(f"must be a finite number > 0: {text!r}"
+                                             if kind == "positive" else
+                                             f"must be a finite number >= 0: {text!r}")
+        return value
+    return parse
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("csv", nargs="+", help="tidy CSV(s); several files are concatenated")
-    parser.add_argument("--loq", type=float, default=None, help="blank LOQ, in area units")
-    parser.add_argument("--ref-pressure", type=float, default=None, help="reference psi")
-    parser.add_argument("--recovery-min", type=float, default=RECOVERY_MIN_PCT)
-    parser.add_argument("--tailing-tol", type=float, default=TAILING_TOL_PCT)
-    parser.add_argument("--pressure-tol", type=float, default=PRESSURE_TOL_PCT)
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Example:\n"
+            "  python -m analysis.atp_recovery data/processed/<reference>.csv "
+            "data/processed/<run>.csv [--loq AREA] [--ref-pressure PSI]\n"
+            "Add --loq and --ref-pressure once decision D5 is made. An empty blank area is "
+            "'not checked'; fewer than --min-replicates ATP injections make the step INCOMPLETE."
+        ),
+    )
+    parser.add_argument("csv", nargs="+", help="tidy CSV(s); several files are joined")
+    parser.add_argument("--loq", type=_finite("nonneg"), default=None,
+                        help="blank LOQ, in area units (decision D5)")
+    parser.add_argument("--ref-pressure", type=_finite("positive"), default=None,
+                        help="reference pressure in psi (decision D5)")
+    parser.add_argument("--recovery-min", type=_finite("nonneg"), default=RECOVERY_MIN_PCT)
+    parser.add_argument("--tailing-tol", type=_finite("nonneg"), default=TAILING_TOL_PCT)
+    parser.add_argument("--pressure-tol", type=_finite("nonneg"), default=PRESSURE_TOL_PCT)
     parser.add_argument("--min-replicates", type=int, default=MIN_REPLICATES)
     parser.add_argument("-o", "--output", help="write the summary table to this CSV")
     parser.add_argument("--root", default=str(ROOT), help=argparse.SUPPRESS)

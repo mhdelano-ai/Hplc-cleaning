@@ -13,7 +13,12 @@ Verdicts:
             doc (by the user) lifts it. A rejected ruling also gives BLOCK.
 
 Overall: BLOCK if any BLOCK, else DEFER if any DEFER, else PASS.
-Exit codes: 0 PASS, 1 DEFER, 2 BLOCK, 3 input error.
+Exit codes: 0 PASS, 1 DEFER, 2 BLOCK, 3 input error (also any unexpected error).
+
+Repeated cycles: consecutive rows that share the same count > 1 form one cycle (e.g. protocol
+03 steps 2a–2e, each count 5). The neighbour rules (PS-FE-APART, PS-NO-ASC-NH3, NAOH-ORGANIC,
+NAOCL-MIX, SDS-RINSE) also check the cycle's last row against its first row, because the first
+row follows the last one when the cycle repeats.
 
 Usage:
     python -m analysis.precheck experiments/next-run/plan.csv
@@ -71,6 +76,9 @@ EXIT_INPUT_ERROR = 3
 PLAN_STEP = "(plan)"
 WATER = "WATER"
 FERROZINE = "FERROZINE_CHECK"
+P05_INSYSTEM = "p05-insystem"  # fills the solvent and wash lines on purpose (protocol 05)
+RECORD_ROUTES = {"as-run": "an as-run plan is a record of a past run, not a plan to run",
+                 "proposed": "a proposed plan is a record of earlier proposals, not a plan to run"}
 
 # Rule ID -> ((source file, quote), ...). Each quote appears in its file after
 # normalization (remove * and backticks, collapse whitespace); a test checks this.
@@ -79,9 +87,11 @@ RULES: dict[str, tuple[tuple[str, str], ...]] = {
         (COMPAT, "The ACQUITY UPLC I-Class system is specified for pH 2–12"),
         (COMPAT, "0.1 M NaOH (pH 13) and 1 M NaOH must not go through the valve or flow cell."),
     ),
+    # The quote stops before protocol 03's "source still to be recorded", so a PASS by an
+    # approved ruling does not quote that status next to the recorded source.
     "PH-PLUG": (
         (P03, "Injection plugs: pH 1–13 (user's limit, 2026-12-12, for plugs delivered through "
-              "the sample manager only; source still to be recorded"),
+              "the sample manager only"),
     ),
     "PH-STATIC": (
         (P03, "Don't use stop-flow holds for pH 1 or 13 unless static exposure has been "
@@ -181,8 +191,9 @@ def _number(text: str, what: str) -> float | None:
         value = float(text)
     except ValueError:
         raise PrecheckInputError(f"{what}: not a number: {text!r}") from None
-    if math.isnan(value):
-        return None
+    if not math.isfinite(value):
+        raise PrecheckInputError(f"{what}: not a finite number: {text!r}. Leave it blank if "
+                                 f"it is not known.")
     return value
 
 
@@ -362,12 +373,37 @@ def _sources(rule_id: str) -> str:
     return "; ".join(dict.fromkeys(src for src, _ in RULES[rule_id]))
 
 
+def _cycles(rows: list[_Row]) -> list[tuple[int, int]]:
+    """(first idx, last idx) of each repeated cycle: consecutive rows sharing a count > 1.
+
+    Only cycles of two or more rows are returned; a single repeated row only meets itself.
+    """
+    cycles = []
+    i = 0
+    while i < len(rows):
+        j = i
+        count = rows[i].count
+        if count is not None and count > 1:
+            while j + 1 < len(rows) and rows[j + 1].count == count:
+                j += 1
+        if j > i:
+            cycles.append((i, j))
+        i = j + 1
+    return cycles
+
+
 class _Checker:
     def __init__(self, rows: list[_Row], rulings: dict[str, dict], plan_name: str):
         self.rows = rows
         self.rulings = rulings
         self.plan_name = plan_name
         self.findings: list[Finding] = []
+        # When a cycle repeats, its first row comes straight after its last row.
+        self.wrap_before: dict[int, _Row] = {}  # first row idx -> the cycle's last row
+        self.wrap_after: dict[int, _Row] = {}   # last row idx -> the cycle's first row
+        for first, last in _cycles(rows):
+            self.wrap_before[first] = rows[last]
+            self.wrap_after[last] = rows[first]
 
     # -- helpers
     def add(self, step: str, code: str, verdict: str, rule_id: str, text: str,
@@ -379,11 +415,18 @@ class _Checker:
                                      source, ruling_id, action))
 
     def gate(self, row: _Row, rule_id: str, ruling_id: str, text: str,
-             cite: str | None = None, source: str | None = None) -> None:
-        """A finding that needs ruling `ruling_id`: DEFER / PASS if approved / BLOCK if rejected."""
+             cite: str | None = None, source: str | None = None,
+             text_if_open: str | None = None) -> None:
+        """A finding that needs ruling `ruling_id`: DEFER / PASS if approved / BLOCK if rejected.
+
+        `text_if_open` replaces `text` unless the ruling is approved (e.g. to say a source is
+        still to be recorded, which is no longer true once the ruling has one).
+        """
         state, rec, why = ruling_state(self.rulings, ruling_id, self.plan_name, row.step)
         ref = rec["decision_ref"] if rec else ""
         ref_text = f"decision {ref}" if ref else "no decision ID yet"
+        if state != "approved" and text_if_open is not None:
+            text = text_if_open
         if state == "approved":
             evidence = (f"source: {rec['source']}" if rec["kind"] == "limit"
                         else f"decided by {rec['decided_by']}, {rec['date']}")
@@ -398,11 +441,36 @@ class _Checker:
         self.add(row.step, row.code, verdict, rule_id, text, ruling_id=ruling_id,
                  cite=cite, source=source)
 
-    def neighbours(self, row: _Row) -> list[_Row]:
-        return [self.rows[j] for j in (row.idx - 1, row.idx + 1) if 0 <= j < len(self.rows)]
+    def before(self, row: _Row) -> list[tuple[_Row, bool]]:
+        """Rows that come straight before `row`: (row, True if only when its cycle repeats)."""
+        out = []
+        if row.idx > 0:
+            out.append((self.rows[row.idx - 1], False))
+        wrap = self.wrap_before.get(row.idx)
+        if wrap is not None and wrap.idx != row.idx - 1:
+            out.append((wrap, True))
+        return out
 
-    def prev(self, row: _Row) -> _Row | None:
-        return self.rows[row.idx - 1] if row.idx > 0 else None
+    def after(self, row: _Row) -> list[tuple[_Row, bool]]:
+        """Rows that come straight after `row`: (row, True if only when its cycle repeats)."""
+        out = []
+        if row.idx + 1 < len(self.rows):
+            out.append((self.rows[row.idx + 1], False))
+        wrap = self.wrap_after.get(row.idx)
+        if wrap is not None and wrap.idx != row.idx + 1:
+            out.append((wrap, True))
+        return out
+
+    def neighbours(self, row: _Row) -> list[tuple[_Row, bool]]:
+        seen: dict[int, tuple[_Row, bool]] = {}
+        for n, wrap in self.before(row) + self.after(row):
+            if n.idx not in seen or not wrap:
+                seen[n.idx] = (n, wrap)
+        return list(seen.values())
+
+    @staticmethod
+    def _repeat(row: _Row, wrap: bool) -> str:
+        return f" when the cycle repeats (count {row.count})" if wrap else ""
 
     # -- whole plan
     def plan_rules(self) -> None:
@@ -442,20 +510,31 @@ class _Checker:
             self.add(r.step, r.code, BLOCK, "PH-SPEC",
                      f"{what}, pumped as a flush. Protocol 03's pH 1–13 covers only plugs "
                      f"through the sample manager.")
+        elif r.delivery == "wash":
+            # The PH_PLUG_1_13 exception never covers needle washes.
+            self.add(r.step, r.code, BLOCK, "PH-SPEC",
+                     f"{what}, used as a needle wash. Protocol 03's pH 1–13 covers only plugs "
+                     f"through the sample manager, never the needle wash.")
         elif r.delivery == "static":
             self.gate(r, "PH-STATIC", "PH_STATIC_EXTREME",
                       f"{what}, held static (stop-flow): outside pH 2–12 ({COMPAT}).")
         else:
-            self.gate(r, "PH-PLUG", "PH_PLUG_1_13",
-                      f"{what}: outside pH 2–12 ({COMPAT}). Protocol 03 allows moving plugs "
-                      f"at pH 1–13, source not yet recorded.")
+            base = (f"{what}: outside pH 2–12 ({COMPAT}). Protocol 03 allows moving plugs "
+                    f"at pH 1–13")
+            self.gate(r, "PH-PLUG", "PH_PLUG_1_13", f"{base}.",
+                      text_if_open=f"{base}, source not yet recorded.")
 
     def row_rules(self, r: _Row) -> None:
         sol = r.sol
         self.ph_rules(r)
 
-        if r.in_system and r.delivery == "flush" and r.code != WATER and r.route != "p05-insystem":
-            self.add(r.step, r.code, BLOCK, "PUMP-WATER", f"{r.code} would be pumped (flush).")
+        if r.in_system and r.code != WATER and r.route != P05_INSYSTEM:
+            if r.delivery == "flush":
+                self.add(r.step, r.code, BLOCK, "PUMP-WATER", f"{r.code} would be pumped (flush).")
+            elif r.delivery == "wash":
+                self.add(r.step, r.code, BLOCK, "PUMP-WATER",
+                         f"{r.code} as the needle wash. In protocol 03 the mobile phase, needle "
+                         f"wash, purge and seal wash are water throughout.")
 
         if r.in_system and sol["chloride"]:
             self.add(r.step, r.code, BLOCK, "CL-NONE", f"{r.code} contains chloride.")
@@ -473,29 +552,33 @@ class _Checker:
 
         if r.persulfate and r.iron:
             self.add(r.step, r.code, BLOCK, "PS-FE-APART", f"{r.code} holds persulfate and Fe²⁺.")
-        p = self.prev(r)
-        if p is not None and ((p.persulfate and r.iron) or (p.iron and r.persulfate)):
-            self.add(r.step, r.code, BLOCK, "PS-FE-APART",
-                     f"{r.code} follows {p.code} (step {p.step}) with nothing in between.")
+        for p, wrap in self.before(r):
+            if (p.persulfate and r.iron) or (p.iron and r.persulfate):
+                self.add(r.step, r.code, BLOCK, "PS-FE-APART",
+                         f"{r.code} follows {p.code} (step {p.step}) with nothing in "
+                         f"between{self._repeat(r, wrap)}.")
 
         if r.persulfate and (sol["ascorbate"] or r.ammonia):
             self.add(r.step, r.code, BLOCK, "PS-NO-ASC-NH3",
                      f"{r.code} holds persulfate with ascorbic acid or ammonia.")
-        if p is not None:
+        for p, wrap in self.before(r):
             for a, b in ((p, r), (r, p)):
                 if a.persulfate and (b.sol["ascorbate"] or b.ammonia):
                     self.add(r.step, r.code, BLOCK, "PS-NO-ASC-NH3",
-                             f"{r.code} and {p.code} (step {p.step}) are next to each other.")
+                             f"{r.code} and {p.code} (step {p.step}) are next to each "
+                             f"other{self._repeat(r, wrap)}.")
                     break
 
         if sol["conc_strong_acid"]:
             self.add(r.step, r.code, BLOCK, "HNO3-DILUTE",
                      f"{r.code} is a concentrated strong acid.")
 
-        if sol["organic"] and p is not None and (p.naoh or p.sol["high_salt"]):
-            self.add(r.step, r.code, BLOCK, "NAOH-ORGANIC",
-                     f"{r.code} (organic) comes straight after {p.code} (step {p.step}). "
-                     f"Put water in between.")
+        if sol["organic"]:
+            for p, wrap in self.before(r):
+                if p.naoh or p.sol["high_salt"]:
+                    self.add(r.step, r.code, BLOCK, "NAOH-ORGANIC",
+                             f"{r.code} (organic) comes straight after {p.code} (step {p.step})"
+                             f"{self._repeat(r, wrap)}. Put water in between.")
 
         if r.in_system and sol["in_system_ok"] == "ruling":
             ruling_id = sol["in_system_ruling"]
@@ -514,25 +597,28 @@ class _Checker:
                      source=f"{CATALOG}; {sol['source']}")
 
         if r.hypochlorite:
-            for n in self.neighbours(r):
+            for n, wrap in self.neighbours(r):
                 if n.hypochlorite:
                     continue
                 acid = (n.ph is not None and n.ph < 7) or n.sol["conc_strong_acid"]
                 if acid or n.ammonia:
                     kind = "an acid" if acid else "ammonia"
                     self.add(r.step, r.code, BLOCK, "NAOCL-MIX",
-                             f"{r.code} is next to {n.code} (step {n.step}), {kind}.")
+                             f"{r.code} is next to {n.code} (step {n.step}){self._repeat(r, wrap)}, "
+                             f"{kind}.")
                 elif n.ph is None:
                     # UNVERIFIED extension: a neighbour of unknown pH may be acidic.
                     self.add(r.step, r.code, ATTEST, "NAOCL-MIX",
-                             f"{r.code} is next to {n.code} (step {n.step}), whose pH is unknown.",
+                             f"{r.code} is next to {n.code} (step {n.step}){self._repeat(r, wrap)}, "
+                             f"whose pH is unknown.",
                              action=f"{n.code} is not acidic and has no ammonia before it meets NaOCl.")
 
-        if sol["surfactant"] and r.idx + 1 < len(self.rows) and self.rows[r.idx + 1].code == WATER:
-            nxt = self.rows[r.idx + 1]
-            self.add(nxt.step, nxt.code, BLOCK, "SDS-RINSE",
-                     f"Water comes straight after {r.code} (step {r.step}). Push 0.1 M NaOH "
-                     f"without SDS first.")
+        if sol["surfactant"]:
+            for nxt, wrap in self.after(r):
+                if nxt.code == WATER:
+                    self.add(nxt.step, nxt.code, BLOCK, "SDS-RINSE",
+                             f"Water comes straight after {r.code} (step {r.step})"
+                             f"{self._repeat(r, wrap)}. Push 0.1 M NaOH without SDS first.")
 
         if sol["swelling_solvent"]:
             self.gate(r, "SWELL", "SWELLING_SOLVENT", f"{r.code} is a swelling solvent for PEEK.")
@@ -571,8 +657,11 @@ class _Checker:
     def sequence_rules(self) -> None:
         in_sys = [r for r in self.rows if r.in_system]
         if any(r.persulfate or r.iron for r in in_sys):
-            cleaners = [r for r in in_sys if r.role == "cleaner"]
-            last = cleaners[-1]
+            # Cleaners and diagnostics, plus the persulfate/iron rows themselves whatever their
+            # catalog role, so the list is never empty.
+            treated = [r for r in in_sys
+                       if r.role in ("cleaner", "diagnostic") or r.persulfate or r.iron]
+            last = treated[-1]
             if not last.naoh:
                 self.add(last.step, last.code, BLOCK, "END-PH13",
                          f"The last in-system cleaner is {last.code} (step {last.step}), "
@@ -585,15 +674,22 @@ class _Checker:
             if not irons:
                 continue
             between = self.rows[irons[-1].idx + 1:r.idx]
-            has_hno3 = any(x.code.startswith("HNO3_") for x in between)
-            has_check = any(x.code == FERROZINE for x in between)
-            if not (has_hno3 and has_check):
-                lacking = " and ".join(name for name, ok in (("an HNO3 step", has_hno3),
-                                                             ("a ferrozine check", has_check))
-                                       if not ok)
-                self.add(r.step, r.code, BLOCK, "FE-GONE",
-                         f"{r.code} follows iron (step {irons[-1].step}) without {lacking} "
-                         f"in between.")
+            acids = [x for x in between if x.code.startswith("HNO3_")]
+            # The ferrozine check must test the effluent after the (last) HNO3 step.
+            after_acid = self.rows[acids[-1].idx + 1:r.idx] if acids else between
+            has_check = any(x.code == FERROZINE for x in after_acid)
+            if acids and has_check:
+                continue
+            if not acids:
+                lacking = "an HNO3 step and a ferrozine check" if not has_check \
+                    else "an HNO3 step"
+                text = (f"{r.code} follows iron (step {irons[-1].step}) without {lacking} "
+                        f"in between.")
+            else:
+                text = (f"{r.code} follows iron (step {irons[-1].step}) without a ferrozine "
+                        f"check after the last HNO3 step ({acids[-1].step}). The check must "
+                        f"test the effluent after the acid.")
+            self.add(r.step, r.code, BLOCK, "FE-GONE", text)
 
     def run(self) -> list[Finding]:
         self.plan_rules()
@@ -647,16 +743,31 @@ def _ruling_label(rulings: dict[str, dict], rid: str) -> str:
     return f"{rid} ({ref})" if ref else f"{rid} (no decision ID yet)"
 
 
-def _footer(findings: list[Finding], rulings: dict[str, dict]) -> list[str]:
+def _reference_only(findings: list[Finding], routes: set[str]) -> str:
+    """Why the to-do lines are for reference only ('' when they are real to-dos)."""
+    if overall(findings) == BLOCK:
+        return "the plan is BLOCKed, so these would not make it runnable"
+    for route, why in RECORD_ROUTES.items():
+        if route in routes:
+            return why
+    return ""
+
+
+def _footer(findings: list[Finding], rulings: dict[str, dict],
+            routes: set[str] | None = None) -> list[str]:
     lines = []
+    why = _reference_only(findings, routes or set())
+    label = f" (for reference only: {why})" if why else ""
     deferred = _rulings_by_verdict(findings, DEFER)
     if deferred:
-        lines.append("Decisions needed: " + ", ".join(_ruling_label(rulings, r) for r in deferred)
+        lines.append(f"Decisions needed{label}: "
+                     + ", ".join(_ruling_label(rulings, r) for r in deferred)
                      + f" ({DECISIONS_FILE})")
     unknown = list(dict.fromkeys(f.solution for f in findings
                                  if f.verdict == DEFER and f.rule_id == "PH-UNKNOWN"))
     if unknown:
-        lines.append(f"Also needed: measure the pH of {', '.join(unknown)} and add it to {CATALOG}.")
+        lines.append(f"Also needed{label}: measure the pH of {', '.join(unknown)} and add it to "
+                     f"{CATALOG}.")
     rejected = [f.ruling_id for f in findings if f.verdict == BLOCK and f.ruling_id]
     if rejected:
         lines.append("Rejected rulings: " + ", ".join(dict.fromkeys(rejected)) + f" ({RULINGS_FILE})")
@@ -680,6 +791,10 @@ def _step_headers(plan_df: pd.DataFrame) -> dict[str, str]:
     return headers
 
 
+def _routes(plan_df: pd.DataFrame) -> set[str]:
+    return {_cell(v).lower() for v in plan_df["route"]} if "route" in plan_df else set()
+
+
 def format_text(plan_name: str, plan_df: pd.DataFrame, findings: list[Finding],
                 rulings: dict[str, dict]) -> str:
     headers = _step_headers(plan_df)
@@ -698,7 +813,7 @@ def format_text(plan_name: str, plan_df: pd.DataFrame, findings: list[Finding],
         lines.extend(f"  [ ] {item}" for item in checklist)
     lines.append("")
     lines.append(f"OVERALL: {verdict} (exit {EXIT_CODES[verdict]})")
-    lines.extend(_footer(findings, rulings))
+    lines.extend(_footer(findings, rulings, _routes(plan_df)))
     return "\n".join(lines)
 
 
@@ -720,7 +835,7 @@ def format_markdown(plan_name: str, plan_df: pd.DataFrame, findings: list[Findin
         lines += ["", "**Confirm on the day**", ""]
         lines.extend(f"- [ ] {_md(item)}" for item in checklist)
     lines += ["", f"**OVERALL: {verdict}** (exit {EXIT_CODES[verdict]})"]
-    footer = _footer(findings, rulings)
+    footer = _footer(findings, rulings, _routes(plan_df))
     if footer:
         lines.append("")
         lines.extend(f"- {line}" for line in footer)
@@ -762,7 +877,23 @@ class _Parser(argparse.ArgumentParser):
         self.exit(EXIT_INPUT_ERROR, f"INPUT ERROR: {message}\n")
 
 
+def _input_error_text(exc: Exception) -> str:
+    if isinstance(exc, PrecheckInputError):
+        return str(exc)
+    return (f"unexpected error ({type(exc).__name__}: {exc}). The precheck could not check "
+            f"this input; nothing was judged. Report it as a precheck bug.")
+
+
 def main(argv: list[str] | None = None) -> int:
+    """CLI entry point. Any unexpected error exits 3 (input error), never 1 (DEFER)."""
+    try:
+        return _main(argv)
+    except Exception as exc:  # noqa: BLE001
+        print(f"INPUT ERROR: {_input_error_text(exc)}", file=sys.stderr)
+        return EXIT_INPUT_ERROR
+
+
+def _main(argv: list[str] | None = None) -> int:
     parser = _Parser(
         prog="python -m analysis.precheck",
         description="Check plan CSVs against the hard rules: PASS / ATTEST / DEFER / BLOCK. "
@@ -780,8 +911,8 @@ def main(argv: list[str] | None = None) -> int:
         rulings_df = read_csv(_resolve(args.rulings, root))
         parse_solutions(solutions_df)
         rulings = parse_rulings(rulings_df)
-    except PrecheckInputError as exc:
-        print(f"INPUT ERROR: {exc}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - any failure is an input error (exit 3)
+        print(f"INPUT ERROR: {_input_error_text(exc)}", file=sys.stderr)
         return EXIT_INPUT_ERROR
 
     formatter = format_markdown if args.format == "markdown" else format_text
@@ -793,12 +924,14 @@ def main(argv: list[str] | None = None) -> int:
         try:
             plan_df = read_csv(path)
             findings = check_plan(plan_df, solutions_df, rulings_df, name)
-        except PrecheckInputError as exc:
-            print(f"INPUT ERROR: {exc}", file=sys.stderr)
-            reports.append(f"== Precheck: {name} ==\nINPUT ERROR: {exc} (exit {EXIT_INPUT_ERROR})")
+            report = formatter(name, plan_df, findings, rulings)
+        except Exception as exc:  # noqa: BLE001 - any failure is an input error (exit 3)
+            msg = _input_error_text(exc)
+            print(f"INPUT ERROR: {msg}", file=sys.stderr)
+            reports.append(f"== Precheck: {name} ==\nINPUT ERROR: {msg} (exit {EXIT_INPUT_ERROR})")
             codes.append(EXIT_INPUT_ERROR)
             continue
-        reports.append(formatter(name, plan_df, findings, rulings))
+        reports.append(report)
         codes.append(EXIT_CODES[overall(findings)])
     print("\n\n".join(reports))
     if len(args.plans) > 1:

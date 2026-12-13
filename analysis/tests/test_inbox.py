@@ -119,3 +119,64 @@ def test_real_repo_inbox_runs(capsys):
     """Read-only: the real inbox lists without error."""
     assert main([]) == 0
     assert "NEW (not in the ledger)" in capsys.readouterr().out
+
+
+# --- review findings (code-17, walk-0, walk-7) ---------------------------------------------
+
+def test_suggestion_is_shell_quoted():
+    s = suggest("data/raw/2026-12-15_04-verification_run01 peaks.csv")
+    assert s == ("python -m analysis.ingest "
+                 "'data/raw/2026-12-15_04-verification_run01 peaks.csv' --step LABEL")
+    assert "'data/raw/a shot.png'" in suggest("data/raw/a shot.png")
+
+
+def test_hand_entry_sheet_suggestion_has_no_step(root):
+    (root / "data/raw/h_hand-entry.csv").write_text(
+        "step,sample_type,injection,area\nreference,atp,1,100\nrun01,atp,1,90\n")
+    (root / "data/raw/e_empty-step.csv").write_text("step,area\n,1\n")
+    new = dict(scan(root)["new"])
+    assert new["data/raw/h_hand-entry.csv"].startswith(
+        "python -m analysis.ingest data/raw/h_hand-entry.csv   (it carries its own step labels")
+    assert "--step" not in new["data/raw/h_hand-entry.csv"].split("(")[0]
+    assert new["data/raw/e_empty-step.csv"].endswith("--step LABEL")
+
+
+def test_mark_anywhere_in_argv(root, capsys):
+    assert main(["--root", str(root), "mark", "data/raw/sub/e_peaks.tsv",
+                 "--status", "ignored", "--note", "mark"]) == 0
+    row = {r["raw_file"]: r for r in read_ledger(root / "data" / "ledger.csv")}[
+        "data/raw/sub/e_peaks.tsv"]
+    assert (row["status"], row["note"]) == ("ignored", "mark")
+
+
+def test_mark_normalises_paths(root, capsys):
+    assert main(["mark", "./data/raw/sub/../b_peaks.csv", "--status", "needs-review",
+                 "--processed", "./data/processed/../processed/x.csv",
+                 "--run-log", str(root / "experiments/logs/x.md"), "--root", str(root)]) == 0
+    row = {r["raw_file"]: r for r in read_ledger(root / "data" / "ledger.csv")}[
+        "data/raw/b_peaks.csv"]
+    assert row["processed_file"] == "data/processed/x.csv"
+    assert row["run_log"] == "experiments/logs/x.md"
+    out = capsys.readouterr().out
+    assert "warning: run log experiments/logs/x.md does not exist" in out
+
+
+def test_mark_a_folder_says_so(root, capsys):
+    assert main(["mark", "data/raw/sub", "--status", "ignored", "--root", str(root)]) == 2
+    assert "is a folder" in capsys.readouterr().err
+
+
+def test_moved_run_log_is_flagged(root, capsys):
+    log = root / "experiments" / "next-run" / "log.md"
+    log.parent.mkdir(parents=True)
+    log.write_text("# log\n")
+    upsert(root / "data" / "ledger.csv", "data/raw/b_peaks.csv", "processed",
+           run_log="experiments/next-run/log.md")
+    assert scan(root)["missing_log"] == []
+    log.unlink()  # the log was moved to experiments/logs/
+    assert [r["raw_file"] for r in scan(root)["missing_log"]] == ["data/raw/b_peaks.csv"]
+    main(["--root", str(root)])
+    out = capsys.readouterr().out
+    assert "WARNING: ledger rows whose run log does not exist" in out
+    assert ("python -m analysis.inbox mark data/raw/b_peaks.csv --status processed "
+            "--run-log <new path>") in out

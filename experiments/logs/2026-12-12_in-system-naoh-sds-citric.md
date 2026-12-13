@@ -7,8 +7,9 @@
 > `experiments/plans/2026-12-12_proposed-next.csv` returns BLOCK. The remaining items became Run 01
 > (`experiments/next-run/`), except first-list item 5 (one more 0.1 M NaOH cycle), which waits on
 > ruling `PH_PLUG_1_13` (decision D1), and item 6 (the bench strip), which is the route choice
-> (decision D4). Nothing below this box has been changed except the superseded marks and the
-> pointer to the new plan file.
+> (decision D4). The citric acid advice under Deviations is out of date too: any in-system citric
+> acid now needs ruling `MULTIVALENT_WHILE_PAH` (decision D9). Nothing below this box has been
+> changed except the superseded marks, the citric acid mark and the pointer to the new plan file.
 
 - Operator: (fill in)
 - Protocol: 03 (in-system cleaning, modified sequence) + 04 (ATP test)
@@ -56,7 +57,9 @@ The area estimates are rough. Integrate both in Empower out to 3–5 min before 
 
 ## Deviations / issues
 - 10 % citric acid (~pH 1.7, estimated) is below the instrument's pH 2 limit
-  (docs/compatibility-and-safety.md). Use ≤ 5 % next time, or measure pH.
+  (docs/compatibility-and-safety.md). Use ≤ 5 % next time, or measure pH. *(2026-12-13: not a plan.
+  Any in-system citric acid now needs ruling MULTIVALENT_WHILE_PAH, decision D9, and "≤ 5 % keeps
+  pH ≥ 2" has no source: UNVERIFIED. See top.)*
 - Sequence differs from experiments/matrix.csv (now experiments/plans/protocol-03.csv) (SDS/NaOH and citric acid are not steps there).
 - Not recorded: pH of solutions and effluent, flush volume and solvent between citric acid and the
   ATP test, pressure, blank injections, replicate ATP injections, run date of trace A.

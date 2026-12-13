@@ -3,7 +3,10 @@
 In the template a field is a line `- <Label>: <placeholder>`. Required fields have a placeholder
 that starts with `<required`; fields Claude fills after the analysis start with `<filled by Claude`.
 In the log a field is missing if its `- <Label>:` line is absent, or its value is empty, starts
-with `<`, or is `(fill in)`, `TBD` or `?`. A value may continue on indented lines below the label.
+with `<`, or is `(fill in)`, `TBD`, `?`, a dash (`-`, `--`, `–`, `—`) or a bare `n/a` with no
+reason (`n/a, run aborted` counts as filled). If the label line has no value, the value may be on
+the indented lines below it, or on the one plain line right below it (not a bullet, heading or
+table row).
 
 Usage:
     python -m analysis.logcheck experiments/logs/FILE.md [--final]
@@ -21,7 +24,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_RELPATH = "experiments/logs/TEMPLATE.md"
-EMPTY_VALUES = {"", "(fill in)", "tbd", "?"}
+EMPTY_VALUES = {"", "(fill in)", "tbd", "?", "-", "--", "---", "–", "—",
+                "n/a", "na", "n.a.", "n/a."}
+_NOT_A_VALUE = re.compile(r"^\s*([-*+]\s|#|\||<!--)")
 
 _TEMPLATE_FIELD = re.compile(r"^\s*[-*]\s+(?P<label>.+?):\s+(?P<value><.*)$")
 _LOG_FIELD = re.compile(r"^(?P<indent>\s*)[-*]\s+(?P<label>[^:]+?):(?P<value>.*)$")
@@ -85,6 +90,10 @@ def log_values(text: str) -> dict[str, str]:
                     break
                 cont.append(nxt.strip())
             value = " ".join(cont)
+            # a value typed on the next line without indentation
+            nxt = lines[i + 1] if i + 1 < len(lines) else ""
+            if not value and nxt.strip() and not _NOT_A_VALUE.match(nxt):
+                value = nxt.strip()
         values[key] = value
     return values
 

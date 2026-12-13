@@ -17,11 +17,12 @@ the processed file and the run log.
 python -m analysis.inbox
 ```
 
-lists every raw file that is **not** in the ledger (unhandled), and the ledger rows still open.
+lists every raw file that is **not** in the ledger (unhandled), and the ledger rows still open. It also
+warns when a ledger row points to a raw file or run log that no longer exists.
 
 | Status | Meaning |
 |---|---|
-| `processed` | A tidy CSV exists in `processed/` |
+| `processed` | A tidy CSV exists in `processed/`. For a screenshot: its Empower export has been ingested |
 | `needs-export` | A screenshot, or a file that can't be parsed. Ask for the Empower export |
 | `needs-review` | Needs a person to look at it |
 | `ignored` | Kept, but not used. The note says why |
@@ -29,11 +30,20 @@ lists every raw file that is **not** in the ledger (unhandled), and the ledger r
 To set a status by hand:
 `python -m analysis.inbox mark data/raw/FILE --status STATUS [--processed P] [--run-log L] [--note N]`.
 
+- **Closing a screenshot:** once its export is ingested, mark the screenshot `processed`, with
+  `--processed <the tidy CSV>` and a `--note` naming the export file.
+- **After a run log moves** (e.g. `experiments/next-run/log.md` to `experiments/logs/`), mark the run's rows
+  again with `--run-log <new path>`.
+
 ## `processed/`: tidy CSVs derived from raw data
 
 - ATP tests (protocol 04): build them with
-  `python -m analysis.ingest data/raw/FILE.csv --step LABEL`. This also updates the ledger. Columns
-  are listed in protocol 04.
+  `python -m analysis.ingest data/raw/FILE.csv --step LABEL [--pressure PSI] [--run-log LOG]`. This also
+  updates the ledger. Columns are listed in protocol 04. `--pressure` is the run log's "Pressure at start",
+  for a file that holds one run.
+- The hand-entry sheet (`experiments/next-run/atp_results.csv`, filled) is saved as
+  `raw/YYYY-MM-DD_04_<description>_hand-entry.csv` and ingested **without** `--step` or `--pressure`: it
+  carries its own step labels and `pressure_psi` column.
 - Coupon screens (protocol 02, parked): columns are listed in protocol 02.
 
 ## Screenshots are not data

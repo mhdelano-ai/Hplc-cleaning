@@ -2,26 +2,50 @@
 
 - Reads CSV or TSV (delimiter sniffed; UTF-8 with or without BOM, UTF-16 with BOM).
 - Finds the header row (report lines above it are skipped) and maps messy headers to the tidy
-  columns, e.g. "Sample Name", "Inj", "Area", "Height", "USP Tailing", "Width @ 50%", "RT",
-  "Peak Name". Headers are matched after lowercasing and removing non-alphanumerics.
-  Columns with "%" (e.g. "% Area") are never taken as area or height.
-- Parses numbers like "1,234.5". A decimal comma ("1,5") is reported, not guessed.
-- Several peak rows in one injection: with --peak NAME only that peak counts for area, height
-  and tailing; otherwise area = sum, height = max, and tailing / width_50 / rt come from the
-  largest peak. peaks_in_window = number of integrated peaks in the injection (unless given).
-- sample_type: from a sample-type column if present; else from the sample name
-  ("atp" -> atp; "blank", "water" or "blk" -> blank; anything else -> atp).
-- Empower summary rows (Mean, Std. Dev., % RSD, ...) are dropped.
+  columns, e.g. "Sample Name", "Inj", "Area (µV*sec)", "Height", "USP Tailing", "Width @ 50%",
+  "RT (min)", "Peak Name", "Injection Id", "Sample Set Name", "Date Acquired". A unit in () or []
+  at the end of a header is ignored; then headers are matched after lowercasing and removing
+  non-alphanumerics. Columns with "%" (e.g. "% Area") are never taken as area or height.
+- Parses numbers like "1,234.5". A file with decimal commas ("1,62", "0,187") is refused: numbers
+  are never guessed.
+- Rows of one injection (same sample set, sample name, vial, injection, injection id, date
+  acquired and step) are one injection. Without a peak-name column, an injection built from
+  several rows gets a warning: export Injection Id / Sample Set Name / Date Acquired, or each
+  condition as its own file.
+- Several peaks in one injection: by default every integrated peak counts (area = sum,
+  height = max, tailing / width_50 / rt from the largest peak, peaks_in_window = number of
+  peaks; a split ATP peak counts in full and is judged by split_peak). With --peak NAME, area is
+  the named peak plus unnamed peaks of the same injection; peaks with another name (system or
+  solvent peaks) are left out of area and peaks_in_window. Use --peak ATP only when the export
+  names the ATP peak and also integrates a separately named system/solvent peak.
+- A blank that is in the export but has no integrated peak gets area 0 and peaks_in_window 0.
+- sample_type: from a sample-type column if present; else from the sample name: "blank",
+  "water" or "blk" -> blank (even if the name also has "atp"; a warning is printed), anything
+  else -> atp.
+- Empower summary rows (Mean, Std. Dev., % RSD, ...) are dropped, but only when they have no
+  injection number. A row with an injection number is never dropped ("Std" is a standard).
+- Injection numbers that are all present and unique within a step are kept (rows sorted by
+  them). If they repeat (Empower "Inj" counts per vial), they are renumbered 1..n in file order,
+  with a warning that file order is taken as acquisition order (checked against Injection Id
+  when the export has it).
+- A tidy CSV (the hand-entry sheet experiments/next-run/atp_results.csv, saved in data/raw/)
+  carries its own step labels: ingest it without --step. Each row is one injection and an
+  empty cell stays empty (an empty blank area is scored "not checked").
 - Refuses screenshots and PDFs. Never writes in data/raw/. Default output:
   data/processed/<raw file stem>.csv. Records the file in data/ledger.csv (status processed).
 
 Usage:
-    python -m analysis.ingest data/raw/FILE.csv --step LABEL [--out PATH] [--peak NAME]
-        [--no-ledger] [--run-log PATH]
+    python -m analysis.ingest data/raw/FILE.csv --step LABEL [--pressure PSI] [--out PATH]
+        [--peak NAME] [--no-ledger] [--run-log PATH]
 
 --step LABEL labels every row (e.g. reference, run01, p03-1, 2026-12-12_A). For a file that holds
 several conditions, give --step TEXT=LABEL once per condition: rows whose sample name, sample set
-or run date contains TEXT get LABEL; a plain --step LABEL then labels the rest.
+or date acquired contains TEXT (case-insensitive) get LABEL; a plain --step LABEL then labels the
+rest. A row that matches two TEXTs is an error; a TEXT that matches nothing gets a warning.
+--pressure PSI is the run log's "Pressure at start" at method flow (protocol 04, instrument
+step 4). It is written into pressure_psi of every row that has none. It is for one run: a file
+with several steps is refused. The end pressure stays in the run log.
+After writing, ingest prints the number of ATP and blank injections per step: check them.
 """
 
 from __future__ import annotations
@@ -30,6 +54,7 @@ import argparse
 import csv
 import math
 import re
+import shlex
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,9 +66,11 @@ from analysis.ledger import LEDGER_RELPATH, read_ledger, upsert
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SCREENSHOT_MSG = (
-    "Screenshots are not data. Export the peak table from Empower (protocol 04 step 3)."
-)
+EXPORT_STEP = "protocol 04, Processing and export, step 2"
+SCREENSHOT_MSG = f"Screenshots are not data. Export the peak table from Empower ({EXPORT_STEP})."
+EXPORT_COLUMNS = ("Sample Set Name, Sample Name, Injection Id (or Date Acquired), Inj, Peak Name, "
+                  "Area, Height, USP Tailing, Width @ 50 %, Retention Time")
+OWN_STEPS_MSG = "this file carries its own step labels; run ingest without --step"
 REFUSED_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif", ".pdf",
 }
@@ -63,7 +90,7 @@ ALIASES: dict[str, set[str]] = {
     "step": {"step"},
     "sample_type": {"sampletype"},
     "peaks_in_window": {"peaksinwindow"},
-    "pressure_psi": {"pressurepsi"},
+    "pressure_psi": {"pressurepsi", "pressure"},
     "run_date": {"rundate", "dateacquired", "acquireddate", "acquisitiondate"},
     "sample_set": {"sampleset", "samplesetname", "samplesetid"},
     "notes": {"notes", "note", "comment", "comments"},
@@ -72,9 +99,19 @@ ASYMMETRY_ALIASES = {"asymmetry", "uspasymmetry", "asymmetryfactor"}
 NUMERIC = ("injection", "area", "height", "tailing", "width_50", "rt_min", "peaks_in_window",
            "pressure_psi")
 TEXT_PASSTHROUGH = ("sample_name", "run_date", "sample_set", "notes")
-SUMMARY_ROWS = {"mean", "average", "avg", "stddev", "sd", "std", "rsd", "min", "max",
-                "minimum", "maximum", "sum", "total"}
-_GROUP_KEYS = ("sample_set", "sample_name", "vial", "injection", "injection_id", "run_date")
+# Labels of Empower summary rows. They are dropped only when the row has no injection number.
+SUMMARY_ROWS = {"mean", "average", "avg", "stddev", "standarddeviation", "sd", "std", "rsd",
+                "min", "max", "minimum", "maximum", "sum", "total"}
+# Also common sample names (a standard): never dropped when the file has no injection column.
+AMBIGUOUS_SUMMARY = {"std", "sd"}
+_GROUP_KEYS = ("sample_set", "sample_name", "vial", "injection", "injection_id", "run_date",
+               "step")
+# Columns that never hold values of 1000 or more, so a comma in them is a decimal comma.
+_SMALL_COLUMNS = ("tailing", "width_50", "rt_min")
+_UNIT_SUFFIX = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]\s*$")
+_COMMA_NUMBER = re.compile(r"^[+-]?\d+,\d+([eE][+-]?\d+)?$")
+_EURO_THOUSANDS = re.compile(r"^[+-]?\d{1,3}(\.\d{3})+,\d+$")
+_BLANK_NAME = re.compile(r"blank|water|blk")
 
 
 class IngestError(ValueError):
@@ -93,15 +130,25 @@ def normalize_header(text: str) -> str:
     return re.sub(r"[^0-9a-z]", "", str(text).lower())
 
 
+def strip_unit(text: str) -> str:
+    """'Area (µV*sec)' -> 'Area'; 'Area [AU*s]' -> 'Area'. Text without a unit is unchanged."""
+    return _UNIT_SUFFIX.sub("", str(text)).strip()
+
+
+def _header_keys(text: str) -> set[str]:
+    return {normalize_header(text), normalize_header(strip_unit(text))} - {""}
+
+
 def map_headers(headers: list[str]) -> tuple[dict[int, str], list[str]]:
     """Map column index -> tidy name. Returns (mapping, warnings)."""
-    norms = [normalize_header(h) for h in headers]
+    keys = [_header_keys(h) for h in headers]
     mapping: dict[int, str] = {}
     warnings: list[str] = []
     for canon, aliases in ALIASES.items():
         hits = [
-            i for i, n in enumerate(norms)
-            if n in aliases and not (canon in ("area", "height") and "%" in headers[i])
+            i for i, k in enumerate(keys)
+            if k & aliases and i not in mapping
+            and not (canon in ("area", "height") and "%" in headers[i])
         ]
         if not hits:
             continue
@@ -111,12 +158,12 @@ def map_headers(headers: list[str]) -> tuple[dict[int, str], list[str]]:
             warnings.append(f"several columns for {canon}: using {headers[hits[0]]!r}, "
                             f"ignoring {others}")
     if "tailing" not in mapping.values():
-        hits = [i for i, n in enumerate(norms) if n in ASYMMETRY_ALIASES and i not in mapping]
+        hits = [i for i, k in enumerate(keys) if k & ASYMMETRY_ALIASES and i not in mapping]
         if hits:
             mapping[hits[0]] = "tailing"
             warnings.append(f"no tailing column: using {headers[hits[0]]!r} as tailing. "
                             "Asymmetry is not USP tailing; compare it only with asymmetry.")
-    names = [i for i, n in enumerate(norms) if n == "name" and i not in mapping]
+    names = [i for i, k in enumerate(keys) if "name" in k and i not in mapping]
     if names:
         used = set(mapping.values())
         if "sample_name" in used and "peak_name" not in used:
@@ -143,7 +190,7 @@ def _refuse_if_not_table(path: Path, data: bytes) -> None:
                                          and data[:2] not in (b"\xff\xfe", b"\xfe\xff")):
         raise IngestError(
             f"{path.name} is a binary file (Excel or an Empower raw file?), not a text table. "
-            "Export the peak table from Empower as CSV (protocol 04 step 3)."
+            f"Export the peak table from Empower as CSV ({EXPORT_STEP})."
         )
 
 
@@ -177,7 +224,7 @@ def read_table(path: Path) -> tuple[pd.DataFrame, list[str], str]:
                 return frame, warnings + map_warn, delim
     raise IngestError(
         f"{path.name}: no header row with an Area column found. Export the Empower peak table "
-        "with at least: sample name, injection, area, height, USP tailing, width at 50 %, RT."
+        f"({EXPORT_STEP}) with at least: {EXPORT_COLUMNS}."
     )
 
 
@@ -188,19 +235,19 @@ def _rows_to_frame(header: list[str], body: list[list[str]], mapping: dict[int, 
         if not any(cell.strip() for cell in row):
             continue
         rec = {canon: (row[i].strip() if i < len(row) else "") for i, canon in ordered}
-        if normalize_header(rec.get("area", "")) == "area":
+        if normalize_header(strip_unit(rec.get("area", ""))) == "area":
             continue  # repeated header line (multi-page report)
         records.append(rec)
     return pd.DataFrame(records, columns=[canon for _, canon in ordered])
 
 
+def _names_blank(sample_name: str) -> bool:
+    return bool(_BLANK_NAME.search(sample_name.lower()))
+
+
 def _infer_type(sample_name: str) -> str:
-    name = sample_name.lower()
-    if "atp" in name:
-        return "atp"
-    if re.search(r"blank|water|blk", name):
-        return "blank"
-    return "atp"
+    """blank|water|blk in the name -> blank (even with 'atp' in it); anything else -> atp."""
+    return "blank" if _names_blank(sample_name) else "atp"
 
 
 def _parse_steps(step: str | list[str] | None) -> tuple[list[tuple[str, str]], str | None]:
@@ -228,43 +275,136 @@ def _first(values) -> str:
     return ""
 
 
+def _has_number(text: str) -> bool:
+    value = parse_number(text)
+    return value is not None and math.isfinite(value)
+
+
+def _drop_summary_rows(raw: pd.DataFrame, warnings: list[str]) -> pd.DataFrame:
+    """Drop Empower summary rows (Mean, Std Dev, % RSD ...) that have no injection number."""
+    cols = set(raw.columns)
+    label_cols = [c for c in dict.fromkeys((raw.columns[0], "sample_name", "step", "injection"))
+                  if c in cols]
+    has_inj_col = bool({"injection", "injection_id"} & cols)
+    drop, kept_ambiguous = [], set()
+    for i in range(len(raw)):
+        label = next((raw.at[i, c] for c in label_cols
+                      if normalize_header(raw.at[i, c]) in SUMMARY_ROWS), "")
+        if not label:
+            drop.append(False)
+            continue
+        numbered = (("injection" in cols and _has_number(raw.at[i, "injection"]))
+                    or ("injection_id" in cols and raw.at[i, "injection_id"].strip() != ""))
+        if numbered:
+            drop.append(False)  # a row with an injection number is an injection ("Std")
+        elif not has_inj_col and normalize_header(label) in AMBIGUOUS_SUMMARY:
+            drop.append(False)
+            kept_ambiguous.add(label)
+        else:
+            drop.append(True)
+    if kept_ambiguous:
+        warnings.append(f"kept rows named {sorted(kept_ambiguous)} as samples (a standard); the "
+                        "file has no injection column to tell them from summary rows")
+    mask = pd.Series(drop, index=raw.index, dtype=bool)
+    if mask.any():
+        labels = sorted({next(raw.at[i, c] for c in label_cols
+                              if normalize_header(raw.at[i, c]) in SUMMARY_ROWS)
+                         for i in raw.index[mask]})
+        warnings.append(f"dropped {int(mask.sum())} summary row(s) ({', '.join(labels)})")
+        raw = raw[~mask].reset_index(drop=True)
+    return raw
+
+
+def _check_decimal_comma(raw: pd.DataFrame, delimiter: str) -> None:
+    """Refuse a file whose numbers use a decimal comma. Numbers are never guessed."""
+    for col in NUMERIC:
+        if col not in raw.columns:
+            continue
+        for cell in raw[col]:
+            text = cell.strip().replace(" ", "").replace(" ", "")
+            if "," not in text:
+                continue
+            decimal = (
+                delimiter == ";"
+                or col in _SMALL_COLUMNS
+                or _EURO_THOUSANDS.match(text) is not None
+                or (_COMMA_NUMBER.match(text) is not None and parse_number(text) is None)
+            )
+            if decimal:
+                raise IngestError(
+                    f"{col} has {cell!r}: this file uses a decimal comma. Export it again with "
+                    f"'.' as the decimal separator ({EXPORT_STEP}); numbers are never guessed."
+                )
+
+
+def _group_rows(raw: pd.DataFrame, numbers: dict[str, list[float]], tidy_input: bool,
+                has_peak: bool) -> list[list[int]]:
+    """Group adjacent peak rows into injections. Returns lists of row indices."""
+    cols = set(raw.columns)
+    has_inj = bool({"injection", "injection_id"} & cols)
+    keys = [k for k in _GROUP_KEYS if k in cols]
+    area = numbers.get("area", [math.nan] * len(raw))
+    groups: list[list[int]] = []
+    prev_key = None
+    seen_peaks: set[str] = set()
+    group_has_peak = False
+    for i in range(len(raw)):
+        key = tuple(raw.at[i, k] for k in keys)
+        pname = raw.at[i, "peak_name"].strip().lower() if has_peak else ""
+        has_area = not math.isnan(area[i])
+        if tidy_input or not groups or key != prev_key:
+            new = True  # a tidy CSV has one row per injection
+        elif pname and pname in seen_peaks:
+            new = True  # the same peak again: the next injection
+        elif not has_inj:
+            # no injection column: a row without a peak, or the row after one, is an injection
+            # of its own; an unnamed or new peak with an area joins the current injection
+            new = (not has_peak) or (not has_area) or (not group_has_peak)
+        else:
+            new = False
+        if new:
+            groups.append([])
+            seen_peaks = set()
+            group_has_peak = False
+        groups[-1].append(i)
+        if pname:
+            seen_peaks.add(pname)
+        group_has_peak = group_has_peak or has_area
+        prev_key = key
+    return groups
+
+
 def tidy(
     raw: pd.DataFrame,
     step: str | list[str] | None = None,
     peak: str | None = None,
     source_file: str = "",
     delimiter: str = ",",
+    pressure: float | None = None,
 ) -> tuple[pd.DataFrame, list[str]]:
     """Collapse peak rows to one row per injection in the tidy ATP format."""
     warnings: list[str] = []
     raw = raw.fillna("").astype(str)
+    if raw.empty:
+        raise IngestError("no data rows below the header")
     cols = set(raw.columns)
-    if raw.empty:
-        raise IngestError("no data rows below the header")
+    tidy_input = "step" in cols and bool((raw["step"].str.strip() != "").any())
+    mappings, default_step = _parse_steps(step)
+    if tidy_input and default_step:
+        raise IngestError(OWN_STEPS_MSG)
+    if pressure is not None and not (math.isfinite(pressure) and pressure > 0):
+        raise IngestError(f"--pressure {pressure}: give the run log's pressure in psi (> 0)")
 
-    # drop Empower summary rows (Mean, Std. Dev., % RSD ...)
-    label_cols = [c for c in dict.fromkeys((raw.columns[0], "sample_name", "step", "injection"))
-                  if c in cols]
-    labels = raw[label_cols].apply(
-        lambda r: next((v for v in r if normalize_header(v) in SUMMARY_ROWS), ""), axis=1)
-    is_summary = labels != ""
-    if is_summary.any():
-        warnings.append(f"dropped {int(is_summary.sum())} summary row(s) "
-                        f"({', '.join(sorted(set(labels[is_summary])))})")
-        raw = raw[~is_summary].reset_index(drop=True)
+    raw = _drop_summary_rows(raw, warnings)
     if raw.empty:
         raise IngestError("no data rows below the header")
+    _check_decimal_comma(raw, delimiter)
 
     # numbers
     numbers: dict[str, list[float]] = {}
     for col in NUMERIC:
         if col not in cols:
             continue
-        if delimiter == ";" and raw[col].str.contains(",", regex=False).any():
-            raise IngestError(
-                f"semicolon-separated file with commas in {col}: the comma may be a decimal "
-                "separator. Export with '.' as the decimal separator."
-            )
         parsed = []
         bad = set()
         for v in raw[col]:
@@ -277,66 +417,67 @@ def tidy(
             warnings.append(f"{col}: could not read {sorted(bad)[:5]} as numbers; left empty")
         numbers[col] = parsed
 
-    # group peak rows into injections (rows of one injection are adjacent in a peak table)
-    has_inj = bool({"injection", "injection_id"} & cols)
-    has_peak = "peak_name" in cols
-    if peak and not has_peak:
-        raise IngestError(f"--peak {peak!r} given, but the file has no peak name column")
-    if not has_inj:
-        warnings.append("no injection column: injections inferred from sample name and peak "
-                        "name; check the row count")
-    keys = [k for k in _GROUP_KEYS if k in cols]
-    groups: list[list[int]] = []
-    prev_key = None
-    seen_peaks: set[str] = set()
-    for i in range(len(raw)):
-        key = tuple(raw.at[i, k] for k in keys)
-        pname = raw.at[i, "peak_name"].strip().lower() if has_peak else ""
-        new = (
-            not groups
-            or key != prev_key
-            or (pname and pname in seen_peaks)
-            or (not has_inj and (not has_peak or not pname))
-        )
-        if new:
-            groups.append([])
-            seen_peaks = set()
-        groups[-1].append(i)
-        if pname:
-            seen_peaks.add(pname)
-        prev_key = key
-
     def num(col: str, i: int) -> float:
         return numbers[col][i] if col in numbers else math.nan
 
-    mappings, default_step = _parse_steps(step)
+    # group peak rows into injections (rows of one injection are adjacent in a peak table)
+    has_inj = bool({"injection", "injection_id"} & cols)
+    has_peak = "peak_name" in cols and bool((raw["peak_name"].str.strip() != "").any())
+    if peak and not has_peak:
+        what = "no peak name column" if "peak_name" not in cols else "an empty peak name column"
+        raise IngestError(f"--peak {peak!r} given, but the file has {what}")
+    if not has_inj and not tidy_input:
+        warnings.append("no injection column: injections inferred from sample name and peak "
+                        "name; check the row count")
+    groups = _group_rows(raw, numbers, tidy_input, has_peak)
+
+    merged = [g for g in groups if len(g) > 1 and not has_peak and not tidy_input]
+    if merged:
+        shown = ", ".join(f"{raw.at[g[0], 'sample_name'] if 'sample_name' in cols else ''!r} "
+                          f"(data row {g[0] + 1}: {len(g)} rows)" for g in merged[:5])
+        warnings.append(
+            f"{len(merged)} injection(s) built from several rows with the same sample name and "
+            f"injection number and no peak names: {shown}. If these are separate injections or "
+            "conditions, export Injection Id, Sample Set Name or Date Acquired as well, or export "
+            f"each condition as its own file ({EXPORT_STEP})."
+        )
+
     out = []
     unlabeled = []
+    conflicts = []
+    used_texts: set[str] = set()
+    want = peak.strip().lower() if peak else ""
     for g in groups:
         text = {c: _first(raw.at[i, c] for i in g) if c in cols else "" for c in
                 (*TEXT_PASSTHROUGH, "step", "sample_type", "peak_name")}
+        where = f"{text['sample_name'] or 'unnamed sample'} (data row {g[0] + 1})"
         peak_rows = [i for i in g if not math.isnan(num("area", i))]
         if peak:
-            sel = [i for i in peak_rows if raw.at[i, "peak_name"].strip().lower()
-                   == peak.strip().lower()] if has_peak else []
+            named = [i for i in peak_rows if raw.at[i, "peak_name"].strip().lower() == want]
+            unnamed = [i for i in peak_rows if not raw.at[i, "peak_name"].strip()]
+            sel = [i for i in peak_rows if i in named or i in unnamed]
+            main_rows = named or unnamed
         else:
-            sel = peak_rows
-        main = max(sel, key=lambda i: num("area", i)) if sel else None
-        given_peaks = [num("peaks_in_window", i) for i in g if not math.isnan(num("peaks_in_window", i))]
+            named = sel = main_rows = peak_rows
+        main = max(main_rows, key=lambda i: num("area", i)) if main_rows else None
+        given_peaks = [num("peaks_in_window", i) for i in g
+                       if not math.isnan(num("peaks_in_window", i))]
         pressures = [num("pressure_psi", i) for i in g if not math.isnan(num("pressure_psi", i))]
         injections = [num("injection", i) for i in g if not math.isnan(num("injection", i))]
+        inj_ids = [parse_number(raw.at[i, "injection_id"]) for i in g] if "injection_id" in cols \
+            else []
+        inj_ids = [v for v in inj_ids if v is not None and math.isfinite(v)]
         heights = [num("height", i) for i in sel if not math.isnan(num("height", i))]
 
         # step
-        label = ""
-        for match_text, lab in mappings:
-            hay = " ".join((text["sample_name"], text["sample_set"], text["run_date"])).lower()
-            if match_text.lower() in hay:
-                label = lab
-                break
-        label = label or default_step or text["step"]
+        hay = " ".join((text["sample_name"], text["sample_set"], text["run_date"])).lower()
+        hits = [(t, lab) for t, lab in mappings if t.lower() in hay]
+        used_texts.update(t for t, _ in hits)
+        if len(hits) > 1:
+            conflicts.append(f"{where} matches {', '.join(repr(t) for t, _ in hits)}")
+        label = (hits[0][1] if hits else "") or default_step or text["step"].strip()
         if not label:
-            unlabeled.append(text["sample_name"] or f"row {g[0] + 1}")
+            unlabeled.append(text["sample_name"] or f"data row {g[0] + 1}")
 
         # sample type
         stype = text["sample_type"].strip().lower()
@@ -345,51 +486,121 @@ def tidy(
             if stype:
                 warnings.append(f"sample type {text['sample_type']!r} is not atp/blank; "
                                 f"using {inferred}")
+            elif inferred == "blank" and "atp" in text["sample_name"].lower():
+                warnings.append(f"{where}: the name has both 'atp' and blank/water/blk; "
+                                "taken as a blank. If it is an ATP injection, add a sample_type "
+                                "column or rename the sample.")
             stype = inferred
 
-        if peak and stype == "atp" and not sel:
-            warnings.append(f"{text['sample_name'] or 'an ATP injection'} "
-                            f"(row {g[0] + 1}): no peak named {peak!r}; area left empty")
+        # area and peak count
+        if tidy_input:
+            # hand entry: one row per injection, values as typed; an empty cell stays empty
+            area = num("area", g[0])
+            n_peaks = math.nan
+        elif sel:
+            area = sum(num("area", i) for i in sel)
+            n_peaks = sum(1 for i in sel if num("area", i) > 0)
+        elif stype == "blank":
+            area, n_peaks = 0.0, 0  # a blank in the export with no integrated peak
+        else:
+            area, n_peaks = math.nan, 0
+            if peak and peak_rows:
+                warnings.append(f"{where}: no peak named {peak!r}; area left empty")
+            else:
+                warnings.append(f"{where}: ATP injection with no integrated peak; area left "
+                                "empty. Check it was injected; if the peak is truly absent, "
+                                "the recovery is 0.")
+        if peak and not named and sel and stype == "atp":
+            warnings.append(f"{where}: no peak named {peak!r}; area from unnamed peaks only")
 
         out.append({
             "step": label,
             "sample_type": stype,
             "injection": injections[0] if injections else math.nan,
-            "area": sum(num("area", i) for i in sel) if sel else math.nan,
+            "area": area,
             "height": max(heights) if heights else math.nan,
             "tailing": num("tailing", main) if main is not None else math.nan,
             "width_50": num("width_50", main) if main is not None else math.nan,
             "rt_min": num("rt_min", main) if main is not None else math.nan,
-            "peaks_in_window": (given_peaks[0] if given_peaks
-                                else sum(1 for i in peak_rows if num("area", i) > 0)),
-            "pressure_psi": pressures[0] if pressures else math.nan,
+            "peaks_in_window": given_peaks[0] if given_peaks else n_peaks,
+            "pressure_psi": (pressures[0] if pressures
+                             else (pressure if pressure is not None else math.nan)),
             "sample_name": text["sample_name"],
             "run_date": text["run_date"],
             "sample_set": text["sample_set"],
             "notes": text["notes"],
             "source_file": source_file,
+            "_injection_id": inj_ids[0] if inj_ids else math.nan,
         })
+    if conflicts:
+        raise IngestError("a row matches more than one --step TEXT: " + "; ".join(conflicts[:5])
+                          + ". Use TEXTs that match only one condition each.")
+    for t, lab in mappings:
+        if t not in used_texts:
+            warnings.append(f"--step {t}={lab} matched no rows (TEXT is matched, ignoring case, "
+                            "in the sample name, sample set and date acquired)")
     if unlabeled:
         shown = ", ".join(sorted(set(unlabeled))[:5])
         raise IngestError(f"no step label for: {shown}. Give --step LABEL "
                           "(or --step TEXT=LABEL per condition).")
 
-    table = pd.DataFrame(out, columns=TIDY_COLUMNS)
-
-    # injection order: keep the file's numbers if they increase within each step; else 1..n
-    for step_label, idx in table.groupby("step", sort=False).groups.items():
-        inj = table.loc[idx, "injection"]
-        if inj.notna().all() and inj.is_monotonic_increasing and inj.is_unique:
-            continue
-        table.loc[idx, "injection"] = range(1, len(idx) + 1)
-        if "injection" in cols:
-            warnings.append(f"{step_label}: injection numbers restart or repeat in the file "
-                            "(e.g. Empower 'Inj' counts per vial); renumbered 1..n in file order")
+    table = pd.DataFrame(out, columns=[*TIDY_COLUMNS, "_injection_id"])
+    if pressure is not None and table["step"].nunique() > 1:
+        raise IngestError(
+            f"--pressure is the pressure of one run, but this file has several steps "
+            f"({', '.join(table['step'].unique()[:5])}). Ingest each run as its own file, or "
+            "type each step's pressure into a pressure_psi column.")
+    table = _order_injections(table, had_numbers="injection" in cols, warnings=warnings)
+    table = table.drop(columns=["_injection_id"])
     for col in ("injection", "peaks_in_window"):
         values = table[col].dropna()
         if (values == values.round()).all():
             table[col] = table[col].astype("Int64")
     return table, warnings
+
+
+def _order_injections(table: pd.DataFrame, had_numbers: bool,
+                      warnings: list[str]) -> pd.DataFrame:
+    """Keep unique injection numbers (sorted by them); renumber 1..n in file order otherwise.
+
+    An optional _injection_id column (Empower Injection Id) is used only to check the file order.
+    """
+    parts = []
+    for step_label, part in table.groupby("step", sort=False):  # steps in file order
+        part = part.copy()
+        inj = part["injection"]
+        if inj.notna().all() and inj.is_unique:
+            part = part.sort_values("injection", kind="stable")
+        else:
+            part["injection"] = range(1, len(part) + 1)
+            if had_numbers:
+                ids = part["_injection_id"] if "_injection_id" in part.columns else None
+                if ids is None or ids.isna().any() or not ids.is_unique:
+                    check = "Check the order, or export Injection Id or Date Acquired."
+                elif ids.is_monotonic_increasing:
+                    check = "The Injection Id order agrees."
+                else:
+                    check = ("The Injection Id order DIFFERS from the file order: sort the "
+                             "export by Injection Id and ingest it again.")
+                warnings.append(
+                    f"{step_label}: injection numbers repeat or are missing (e.g. Empower 'Inj' "
+                    "counts per vial); renumbered 1..n taking file order as acquisition order. "
+                    + check)
+        parts.append(part)
+    return pd.concat(parts, ignore_index=True) if parts else table
+
+
+def step_counts(table: pd.DataFrame) -> list[str]:
+    """One line per step: number of ATP and blank injections (and how many have no area)."""
+    lines = []
+    for step_label, part in table.groupby("step", sort=False):
+        bits = []
+        for stype, word in (("atp", "ATP"), ("blank", "blank")):
+            rows = part[part["sample_type"] == stype]
+            empty = int(rows["area"].isna().sum())
+            bits.append(f"{len(rows)} {word}" + (f" ({empty} with no area)" if empty else ""))
+        lines.append(f"{step_label}: " + ", ".join(bits))
+    return lines
 
 
 def _resolve(path: str | Path, root: Path) -> Path:
@@ -416,6 +627,7 @@ def ingest(
     ledger: bool = True,
     run_log: str | Path | None = None,
     root: str | Path = ROOT,
+    pressure: float | None = None,
 ) -> IngestResult:
     """Read raw_path, write the tidy CSV, update the ledger. Raises IngestError on refusal."""
     root = Path(root).resolve()
@@ -425,7 +637,8 @@ def ingest(
         raise IngestError(f"file not found: {raw_path}")
     raw_frame, warnings, delim = read_table(raw)
     source = _rel(raw, root)
-    table, more = tidy(raw_frame, step=step, peak=peak, source_file=source, delimiter=delim)
+    table, more = tidy(raw_frame, step=step, peak=peak, source_file=source, delimiter=delim,
+                       pressure=pressure)
     warnings += more
 
     out_path = (_resolve(out, root) if out else root / "data" / "processed" / f"{raw.stem}.csv")
@@ -443,37 +656,76 @@ def ingest(
             raise IngestError(f"{_rel(out_path, root)} exists and was not made from {source}; "
                               "choose another --out")
         warnings.append(f"replaced {_rel(out_path, root)} (earlier ingest of the same file)")
+
+    update_ledger = ledger and raw.is_relative_to(raw_dir)
+    if update_ledger:
+        try:  # check the ledger before writing anything
+            read_ledger(root / LEDGER_RELPATH)
+        except ValueError as exc:
+            raise IngestError(f"{exc}; fix data/ledger.csv first (nothing was written)") from exc
     out_path.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(out_path, index=False, lineterminator="\n")
 
     result = IngestResult(table=table, out_path=out_path, warnings=warnings)
-    if ledger:
-        if raw.is_relative_to(raw_dir):
-            log_rel = ""
-            if run_log:
-                log_path = _resolve(run_log, root)
-                if not log_path.exists():
-                    warnings.append(f"run log {run_log} does not exist (recorded anyway)")
-                log_rel = _rel(log_path, root)
+    if update_ledger:
+        log_rel = ""
+        if run_log:
+            log_path = _resolve(run_log, root)
+            if not log_path.exists():
+                warnings.append(f"run log {run_log} does not exist (recorded anyway)")
+            log_rel = _rel(log_path, root)
+        try:
             result.ledger_row = upsert(root / LEDGER_RELPATH, source, "processed",
                                        processed_file=_rel(out_path, root), run_log=log_rel)
-        else:
-            warnings.append("raw file is not in data/raw/: ledger not updated "
-                            "(save the export in data/raw/ first)")
+        except (ValueError, OSError) as exc:
+            raise IngestError(f"wrote {_rel(out_path, root)}, but the ledger was not updated: "
+                              f"{exc}") from exc
+    elif ledger:
+        warnings.append("raw file is not in data/raw/: ledger not updated "
+                        "(save the export in data/raw/ first)")
     return result
+
+
+def _next_command(table: pd.DataFrame, out_rel: str) -> str:
+    steps = set(table["step"])
+    opts = " [--loq AREA] [--ref-pressure PSI]"
+    if steps == {"reference"}:
+        return ("this is the reference: compare runs with python -m analysis.atp_recovery "
+                f"{shlex.quote(out_rel)} data/processed/<run>.csv" + opts)
+    if "reference" in steps:
+        return f"python -m analysis.atp_recovery {shlex.quote(out_rel)}" + opts
+    return ("python -m analysis.atp_recovery data/processed/<reference>.csv "
+            f"{shlex.quote(out_rel)}" + opts)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
-        epilog="Example: python -m analysis.ingest data/raw/2026-12-15_04-verification_run01_"
-               "peaks.csv --step run01 --peak ATP --run-log experiments/next-run/log.md",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  python -m analysis.ingest data/raw/2026-12-13_04-verification_reference_peaks.csv "
+            "--step reference\n"
+            "  python -m analysis.ingest data/raw/2026-12-15_04-verification_run01_peaks.csv "
+            "--step run01 --pressure 2100 --run-log experiments/next-run/log.md\n"
+            "  python -m analysis.ingest data/raw/2026-12-15_04-verification_12-12-ABC_peaks.csv "
+            "--step '14:05=2026-12-12_A' --step '15:20=2026-12-12_B' --step '09:10=2026-12-12_C'\n"
+            "  python -m analysis.ingest data/raw/2026-12-15_04_run01_hand-entry.csv   "
+            "(hand-entry sheet: no --step)\n"
+            f"Export columns to ask for ({EXPORT_STEP}): {EXPORT_COLUMNS}."
+        ),
     )
-    parser.add_argument("raw", help="exported peak table in data/raw/")
+    parser.add_argument("raw", help="exported peak table (or hand-entry sheet) in data/raw/")
     parser.add_argument("--step", action="append",
-                        help="step label for all rows, or TEXT=LABEL (repeatable)")
+                        help="step label for all rows, or TEXT=LABEL (repeatable; TEXT is "
+                             "matched in sample name, sample set and date acquired). Not for a "
+                             "file with its own step column.")
+    parser.add_argument("--pressure", type=float, default=None, metavar="PSI",
+                        help="the run log's 'Pressure at start' at method flow; written into "
+                             "pressure_psi of rows that have none")
     parser.add_argument("--out", help="output CSV (default data/processed/<raw stem>.csv)")
-    parser.add_argument("--peak", help="peak name to use when an injection has several peaks")
+    parser.add_argument("--peak", help="ATP peak name; use only when the export names the ATP "
+                                       "peak and also integrates a separately named system peak")
     parser.add_argument("--no-ledger", action="store_true", help="don't update data/ledger.csv")
     parser.add_argument("--run-log", help="run log to record in the ledger")
     parser.add_argument("--root", default=str(ROOT), help=argparse.SUPPRESS)
@@ -481,7 +733,8 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.root)
     try:
         result = ingest(args.raw, step=args.step, out=args.out, peak=args.peak,
-                        ledger=not args.no_ledger, run_log=args.run_log, root=root)
+                        ledger=not args.no_ledger, run_log=args.run_log, root=root,
+                        pressure=args.pressure)
     except IngestError as exc:
         print(f"error: {exc}", file=sys.stderr)
         raw_rel = Path(args.raw).as_posix()
@@ -491,22 +744,24 @@ def main(argv: list[str] | None = None) -> int:
             except ValueError:
                 known = set()
             if raw_rel not in known:
-                print(f"Record it: python -m analysis.inbox mark {raw_rel} "
+                print(f"Record it: python -m analysis.inbox mark {shlex.quote(raw_rel)} "
                       "--status needs-export", file=sys.stderr)
         return 2
 
     with pd.option_context("display.width", 200, "display.max_columns", None,
                            "display.max_colwidth", 30):
-        print(result.table.drop(columns=["source_file"]).to_string(index=False))
+        print(result.table.drop(columns=["source_file"]).to_string(index=False,
+                                                                  max_colwidth=30))
     for w in result.warnings:
         print(f"warning: {w}")
     out_rel = _rel(result.out_path, root)
     print(f"wrote {out_rel} ({len(result.table)} injection rows)")
+    print("injections per step (check against the run log):")
+    for line in step_counts(result.table):
+        print(f"  {line}")
     if result.ledger_row:
         print(f"ledger: {result.ledger_row['raw_file']} -> {result.ledger_row['status']}")
-    steps = [s for s in result.table["step"].unique() if s != "reference"]
-    if steps:
-        print("next: python -m analysis.atp_recovery <reference CSV> " + out_rel)
+    print("next: " + _next_command(result.table, out_rel))
     return 0
 
 

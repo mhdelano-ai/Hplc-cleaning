@@ -44,9 +44,14 @@ groups. Read them first: see "To find" in
 
 ## In-system variant (valve, flow cell): screen plus plateau test
 
-> **Don't run this variant yet (open decision D8).** Its pH 3 water (HCl) mobile phase conflicts with
-> protocol 03 hard rule 1 ("No chloride anywhere") and with "The pump only ever pumps water". Decide
-> D8 first ([`../docs/decisions.md`](../docs/decisions.md)).
+> **Don't run this variant yet (open decision D8).** It conflicts with protocol 03's rules in three
+> places:
+> - The pH 3 water (HCl) mobile phase: protocol 03 hard rule 1 ("No chloride anywhere") and "The pump
+>   only ever pumps water".
+> - The 1 % NH₄OH mobile phase in step 4: "The pump only ever pumps water".
+> - The I2–I7 round from protocol 05 in step 5: its I5 (citric acid) waits on decision D9.
+>
+> Decide D8 first ([`../docs/decisions.md`](../docs/decisions.md)).
 
 Bare stainless oxide is positively charged at pH 3, so it can hold AO7 with no polymer present (a
 false positive). There is no clean-steel reference, so judge by **whether the signal keeps falling

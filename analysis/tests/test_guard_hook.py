@@ -456,7 +456,10 @@ def test_hook_is_python38_syntax_and_stdlib_only():
             imported.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             imported.add((node.module or "").split(".")[0])
-    assert imported <= {"__future__", "glob", "json", "os", "re", "shlex", "sys", "typing"}
+    assert imported <= {
+        "__future__", "fnmatch", "glob", "json", "os", "re", "shlex", "subprocess",
+        "sys", "tarfile", "typing", "zipfile",
+    }
 
 
 def test_real_repo_raw_files_are_protected():
@@ -542,3 +545,453 @@ def test_root_falls_back_to_payload_cwd(root, tmp_path_factory):
     proc = _run_hook(json.dumps(payload).encode(), env_root=None, cwd=elsewhere)
     assert proc.returncode == 0
     assert json.loads(proc.stdout.decode())["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+# ------------------------------------------------------------ review fixes
+# code-1: find -delete / -exec rm over a folder that holds data/raw.
+
+SHOT = "2026-12-12_04-verification_atp-after-overnight-water-flush_screenshot.png"
+
+
+@pytest.fixture
+def shot_root(root):
+    """The fake repo plus a raw screenshot, as in the real data/raw."""
+    (root / "data" / "raw" / SHOT).write_bytes(b"png")
+    (root / "analysis" / "plot.png").write_bytes(b"png")
+    return root
+
+
+FIND_DENY = [
+    "find . -name '*.png' -delete",
+    "find data -name '*_screenshot.png' -delete",
+    "find data -type f -exec rm {} +",
+    "find data -type f -exec rm -f {} \\;",
+    "find . -path '*raw*' -delete",
+    "cd data && find . -name '*.png' -delete",
+    "find . -iname '*.PNG' -execdir rm {} \\;",
+    "find . -regex '.*\\.png' -delete",
+    "find . -name '*.png' -exec unlink {} \\;",
+    # -delete turns on -depth, so -prune protects nothing.
+    "find . -path ./data/raw -prune -o -name '*.png' -delete",
+    "find . -name '*.png' | xargs rm",
+    "find . -name '*.png' -print0 | xargs -0 rm -f",
+    "find . -name '*.png' | sort | xargs rm",
+    "find . -name '*.png' -exec rm {} \\; -o -no-such-primary",
+]
+
+
+@pytest.mark.parametrize("command", FIND_DENY)
+def test_find_reaching_raw_is_denied(shot_root, command):
+    result = _bash(shot_root, command)
+    assert _decision(result) == "deny", command
+    assert _reason(result).startswith(RAW_MSG)
+
+
+def test_find_from_an_absolute_repo_path_is_denied(shot_root):
+    assert _decision(_bash(shot_root, "find %s -name '*.png' -delete" % shot_root)) == "deny"
+    assert _decision(_bash(shot_root, "find %s -name '*.png' -delete" % shot_root.parent)) == "deny"
+
+
+FIND_ALLOW = [
+    "find . -name '*.pyc' -delete",
+    "find . -type d -name __pycache__ -exec rm -rf {} +",
+    "find . -name '*.png' -not -path './data/raw/*' -delete",
+    "find . ! -path './data/raw/*' -name '*.png' -delete",
+    "find . -name '*.png' -not -path '*/raw/*' -delete",
+    "find . -path ./data/raw -prune -o -name '*.png' -exec rm {} +",
+    "find analysis -name '*.png' -delete",
+    "find . -maxdepth 2 -name '*.png' -delete",
+    "find . -mindepth 1 -maxdepth 2 -type d -empty -delete",
+    "find . -name '*.png' | xargs wc -c",
+    "find . -name '*.pyc' | xargs rm",
+    "find . -name '*.png' -print",
+    "find data/raw -name '*.png' -exec cp {} /tmp/backup/ \\;",
+    "find data/raw -type f",
+]
+
+
+@pytest.mark.parametrize("command", FIND_ALLOW)
+def test_find_that_leaves_raw_alone_is_allowed(shot_root, command):
+    assert _bash(shot_root, command) is None, command
+
+
+def test_find_inside_raw_with_delete_stays_denied(shot_root):
+    # A start path inside data/raw is denied whatever the pattern matches.
+    assert _decision(_bash(shot_root, "find data/raw -name nothing -delete")) == "deny"
+
+
+def test_find_copying_found_files_into_raw_asks(shot_root, tmp_path):
+    result = _bash(shot_root, "find /tmp/upl -name '*.csv' -exec cp {} data/raw/ \\;")
+    assert _decision(result) == "ask"
+    assert "{}" in _reason(result)
+
+
+def test_find_deleting_a_protected_doc_asks(shot_root):
+    result = _bash(shot_root, "find docs -name rulings.csv -delete")
+    assert _decision(result) == "ask"
+    assert _reason(result).startswith(RULINGS_MSG)
+    assert _bash(shot_root, "find docs -name '*.tmp' -delete") is None
+
+
+# code-2: unresolved targets and copy-like tools the hook didn't model.
+
+
+@pytest.fixture
+def upl(root):
+    """An upload folder: two new names and one that already exists in data/raw."""
+    d = root / "upl"
+    d.mkdir()
+    (d / "2026-12-15_04_new1.csv").write_text("a\n")
+    (d / "2026-12-15_04_new2.csv").write_text("b\n")
+    (d / "existing.csv").write_text("c\n")
+    new = root / "upl_new"
+    new.mkdir()
+    (new / "2026-12-15_04_new1.csv").write_text("a\n")
+    (new / "2026-12-15_04_new2.csv").write_text("b\n")
+    return d
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'for f in {upl}/*; do cp "$f" data/raw/; done',
+        'n=existing.csv; cp /tmp/x.png "data/raw/$n"',
+        'cp {upl}/existing.csv "data/raw/$(date +%F).csv"',
+        'echo x | tee "data/raw/$name"',
+        'dd if=/dev/zero of="data/raw/$n"',
+        'install -m 644 /tmp/x.csv "data/raw/$n"',
+        'echo x > "$OUT"; ls data/raw',
+        "unzip -o /tmp/no-such-exports.zip -d data/raw",
+        "tar -xf /tmp/no-such-exports.tar -C data/raw",
+        "cat /tmp/x.tar | tar -x -C data/raw",
+    ],
+)
+def test_unresolved_raw_targets_ask(root, upl, command):
+    result = _bash(root, command.format(upl=upl))
+    assert _decision(result) == "ask", command
+    assert _reason(result).startswith(RAW_MSG)
+
+
+def test_unresolved_targets_away_from_raw_pass(root):
+    assert _bash(root, 'echo x | tee "$OUT"') is None
+    assert _bash(root, 'cp /tmp/x.csv "data/processed/$n"') is None
+
+
+def _zip(path, names):
+    import zipfile
+
+    with zipfile.ZipFile(str(path), "w") as zf:
+        for n in names:
+            zf.writestr(n, "x\n")
+    return path
+
+
+def _tar(path, names, mode="w"):
+    import tarfile
+
+    src = path.parent / ("src_" + path.name.replace(".", "_"))
+    with tarfile.open(str(path), mode) as tf:
+        for n in names:
+            f = src / n
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("x\n")
+            tf.add(str(f), arcname=n)
+    return path
+
+
+@pytest.fixture
+def archives(tmp_path_factory):
+    d = tmp_path_factory.mktemp("archives")
+    return {
+        "zip_new": _zip(d / "new.zip", ["2026-12-15_new.csv"]),
+        "zip_old": _zip(d / "old.zip", ["existing.csv"]),
+        "zip_deep": _zip(d / "deep.zip", ["data/raw/existing.csv"]),
+        "tar_new": _tar(d / "new.tar", ["2026-12-15_new.csv"]),
+        "tgz_old": _tar(d / "old.tgz", ["existing.csv"], "w:gz"),
+        "tar_deep": _tar(d / "deep.tar", ["data/raw/existing.csv"]),
+    }
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "unzip -o {zip_old} -d data/raw",
+        "unzip {zip_old} -d data/raw",
+        "unzip -oq {zip_deep}",
+        "cd data/raw && unzip -o {zip_old}",
+        "tar -xzf {tgz_old} -C data/raw",
+        "tar xzf {tgz_old} -C data/raw",
+        "tar --extract --file={tgz_old} --directory=data/raw",
+        "tar -xf {tar_deep}",
+        "tar -xf {tar_deep} --strip-components=1 -C data",
+        "cd data/raw && tar -xzf {tgz_old}",
+    ],
+)
+def test_archive_extraction_over_raw_files_is_denied(root, archives, command):
+    result = _bash(root, command.format(**archives))
+    assert _decision(result) == "deny", command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "unzip -o {zip_new} -d data/raw",
+        "unzip -n {zip_old} -d data/raw",
+        "unzip -l {zip_old}",
+        "unzip -o {zip_deep} -d /tmp/elsewhere",
+        "tar -xf {tar_new} -C data/raw",
+        "tar -xkf {tgz_old} -C data/raw",
+        "tar --skip-old-files -xzf {tgz_old} -C data/raw",
+        "tar -tzf {tgz_old}",
+        "tar -czf /tmp/raw-backup.tgz data/raw",
+    ],
+)
+def test_archive_commands_that_add_or_read_pass(root, archives, command):
+    assert _bash(root, command.format(**archives)) is None, command
+
+
+def test_tar_remove_files_on_raw_is_denied(root):
+    assert _decision(_bash(root, "tar -czf /tmp/x.tgz --remove-files data/raw")) == "deny"
+
+
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        ("rsync -a {upl}/ data/raw/", "deny"),
+        ("rsync -a {upl} data/raw/", None),
+        ("rsync -a {new}/ data/raw/", None),
+        ("rsync -a --ignore-existing {upl}/ data/raw/", None),
+        ("cp -r {upl}/. data/raw/", "deny"),
+        ("cp -r {upl} data/raw/", None),
+        ("sort -o data/raw/existing.csv data/raw/existing.csv", "deny"),
+        ("sort -t, -k2 -odata/raw/existing.csv data/raw/existing.csv", "deny"),
+        ("sort --output=data/raw/existing.csv data/raw/existing.csv", "deny"),
+        ("sort -o data/processed/sorted.csv data/raw/existing.csv", None),
+        ("install -m 644 {upl}/existing.csv data/raw/", "deny"),
+        ("install -m 644 {new}/2026-12-15_04_new1.csv data/raw/", None),
+        ("gzip data/raw/existing.csv", "deny"),
+        ("gzip -k data/raw/existing.csv", None),
+        ("gzip -c data/raw/existing.csv > data/processed/existing.csv.gz", None),
+        ("zip -m /tmp/a.zip data/raw/existing.csv", "deny"),
+        ("zip /tmp/a.zip data/raw/existing.csv", None),
+    ],
+)
+def test_rsync_sort_install_gzip(root, upl, command, expected):
+    cmd = command.format(upl=upl, new=root / "upl_new")
+    assert _decision(_bash(root, cmd)) == expected, cmd
+
+
+# code-14: batch copies of new uploads are allowed; collisions are denied.
+
+
+def test_batch_copy_of_new_files_is_allowed(root, upl):
+    new = root / "upl_new"
+    assert _bash(root, "cp %s/*.csv data/raw/" % new) is None
+    assert _bash(root, "cp %s/2026-12-15_04_new1.csv %s/2026-12-15_04_new2.csv data/raw/" % (new, new)) is None
+    assert _bash(root, "cp -t data/raw %s/*.csv" % new) is None
+    assert _bash(root, "cp %s/new*.csv data/raw/" % upl) is None  # glob matches nothing: cp fails
+
+
+def test_batch_copy_with_a_colliding_name_is_denied(root, upl):
+    result = _bash(root, "cp %s/*.csv data/raw/" % upl)
+    assert _decision(result) == "deny"
+    assert "data/raw/existing.csv" in _reason(result)
+    assert "*" not in _reason(result)
+
+
+def test_python_copy_into_raw_folder(root, upl):
+    new = root / "upl_new"
+    ok = "python -c \"import glob, shutil; [shutil.copy(f, 'data/raw/') for f in glob.glob('%s/*')]\""
+    assert _bash(root, ok % new) is None
+    assert _decision(_bash(root, ok % upl)) == "deny"
+    listdir = (
+        "python -c \"import os, shutil; [shutil.copy2(os.path.join('%s', f), 'data/raw') "
+        "for f in os.listdir('%s')]\""
+    )
+    assert _bash(root, listdir % (new, new)) is None
+    assert _decision(_bash(root, listdir % (upl, upl))) == "deny"
+    literal = "python -c \"import shutil; shutil.copy('%s/existing.csv', 'data/raw/')\""
+    assert _decision(_bash(root, literal % upl)) == "deny"
+    literal_new = "python -c \"import shutil; shutil.copy('%s/2026-12-15_04_new1.csv', 'data/raw/')\""
+    assert _bash(root, literal_new % new) is None
+    unknown = "python -c \"import shutil, sys; shutil.copy(sys.argv[1], 'data/raw/')\" x"
+    assert _decision(_bash(root, unknown)) == "ask"
+    onto_file = "python -c \"import shutil; shutil.copy('/tmp/x.csv', 'data/raw/existing.csv')\""
+    assert _decision(_bash(root, onto_file)) == "deny"
+
+
+# code-15: git commands that drop uncommitted data/raw uploads.
+
+
+def _git(cwd, *args):
+    env = dict(os.environ)
+    env.update({
+        "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+        "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(cwd),
+    })
+    subprocess.run(["git"] + list(args), cwd=str(cwd), env=env, check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+
+
+@pytest.fixture
+def git_root(root):
+    try:
+        _git(root, "init", "-q")
+        _git(root, "add", "-A")
+        _git(root, "commit", "-q", "-m", "init")
+    except (OSError, subprocess.SubprocessError):
+        pytest.skip("git not available")
+    return root
+
+
+GIT_LOSES_UPLOADS = [
+    "git reset --hard",
+    "git reset --hard HEAD",
+    "git checkout -f main",
+    "git checkout --force main",
+    "git switch -f main",
+    "git switch --discard-changes main",
+    "git stash -u",
+    "git stash push --include-untracked",
+    "git stash -a",
+]
+GIT_EVERYDAY = [
+    "git status",
+    "git status --short data/raw",
+    "git add data/raw/2026-12-15_04_run01.csv",
+    'git commit -m "Run 01 raw export"',
+    "git log --oneline -5",
+    "git diff",
+    "git checkout -b claude/run01",
+    "git stash list",
+    "git clean -n",
+    "git clean -fd data/processed",
+]
+
+
+@pytest.mark.parametrize("command", GIT_LOSES_UPLOADS + ["git stash", "git clean -fd", "git clean -fdx"])
+def test_git_with_a_committed_raw_folder_passes(git_root, command):
+    assert _bash(git_root, command) is None, command
+
+
+@pytest.mark.parametrize("command", GIT_LOSES_UPLOADS)
+def test_git_with_an_untracked_raw_upload_asks(git_root, command):
+    (git_root / "data" / "raw" / "2026-12-15_04_run01.csv").write_text("new\n")
+    result = _bash(git_root, command)
+    assert _decision(result) == "ask", command
+    assert _reason(result).startswith(RAW_MSG)
+    assert "not committed" in _reason(result)
+
+
+@pytest.mark.parametrize("command", GIT_EVERYDAY + ["git stash"])
+def test_everyday_git_with_an_untracked_raw_upload_passes(git_root, command):
+    (git_root / "data" / "raw" / "2026-12-15_04_run01.csv").write_text("new\n")
+    assert _bash(git_root, command) is None, command
+
+
+def test_git_clean_with_an_untracked_raw_upload_is_denied(git_root):
+    (git_root / "data" / "raw" / "2026-12-15_04_run01.csv").write_text("new\n")
+    for command in ("git clean -fd", "git clean -f", "git clean -fdx", "git -C data clean -f"):
+        assert _decision(_bash(git_root, command)) == "deny", command
+
+
+def test_git_with_an_added_raw_upload_asks(git_root):
+    (git_root / "data" / "raw" / "2026-12-15_04_run01.csv").write_text("new\n")
+    _git(git_root, "add", "data/raw/2026-12-15_04_run01.csv")
+    for command in ("git reset --hard", "git stash", "git checkout -f main"):
+        assert _decision(_bash(git_root, command)) == "ask", command
+    # Clean leaves files in the index alone.
+    assert _bash(git_root, "git clean -fd") is None
+
+
+def test_git_outside_a_repo_asks_or_denies(root):
+    # git status fails here (no repository): ask, and deny for clean.
+    assert _decision(_bash(root, "git reset --hard")) == "ask"
+    assert _decision(_bash(root, "git stash -u")) == "ask"
+    assert _decision(_bash(root, "git clean -fd")) == "deny"
+
+
+def test_git_in_another_folder_is_not_checked(root, tmp_path_factory):
+    elsewhere = tmp_path_factory.mktemp("other-repo")
+    assert _bash(root, "git -C %s reset --hard" % elsewhere) is None
+
+
+# code-19: MCP tools that contact people or buy.
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "mcp__Google_Calendar__create_event",
+        "mcp__Google_Calendar__update_event",
+        "mcp__Google_Calendar__delete_event",
+        "mcp__Google_Calendar__respond_to_event",
+        "mcp__Google_Drive__share_file",
+        "mcp__Google_Drive__request_access",
+        "mcp__teams__invite_user",
+        "mcp__crm__share_record",
+        "mcp__Agentic_Robinhood__place_equity_order",
+    ],
+)
+def test_contact_and_buy_tools_ask(root, tool):
+    result = guard.decide(_payload(tool, root, x="y"), root)
+    assert _decision(result) == "ask", tool
+    assert _reason(result) == guard.CONTACT_ASK
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "mcp__claude-artifacts__reply_comment",
+        "mcp__forum__create_post",
+        "mcp__mail__resend_invoice",
+        "mcp__Gmail__send_draft",
+    ],
+)
+def test_other_send_like_tools_ask(root, tool):
+    assert _decision(guard.decide(_payload(tool, root, x="y"), root)) == "ask", tool
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "mcp__Gmail__create_draft",
+        "mcp__Gmail__update_draft",
+        "mcp__Gmail__list_drafts",
+        "mcp__Google_Calendar__list_events",
+        "mcp__Google_Calendar__get_event",
+        "mcp__Google_Calendar__search_events",
+        "mcp__Google_Calendar__suggest_time",
+        "mcp__Google_Drive__get_shared_drive_metadata",
+        "mcp__Google_Drive__list_shared_drives",
+        "mcp__Google_Drive__get_file_permissions",
+        "mcp__Google_Drive__copy_file",
+        "mcp__claude-artifacts__read_shared_artifact",
+        "mcp__Agentic_Robinhood__get_equity_orders",
+        "mcp__Agentic_Robinhood__get_equity_positions",
+        "mcp__claude-code-remote__send_message",
+        "mcp__claude-code-remote__create_session",
+    ],
+)
+def test_reads_drafts_and_internal_tools_pass(root, tool):
+    assert guard.decide(_payload(tool, root, x="y"), root) is None, tool
+
+
+def test_end_to_end_new_rules(shot_root, tmp_path_factory):
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    cases = [
+        (_payload("Bash", shot_root, command="find . -name '*.png' -delete"), "deny"),
+        (_payload("Bash", shot_root, command="find . -name '*.pyc' -delete"), None),
+        (_payload("Bash", shot_root, command='cp /tmp/x.csv "data/raw/$n"'), "ask"),
+        (_payload("mcp__Google_Calendar__create_event", shot_root, summary="x"), "ask"),
+    ]
+    for payload, expected in cases:
+        proc = _run_hook(json.dumps(payload).encode(), env_root=shot_root, cwd=elsewhere)
+        assert proc.returncode == 0, payload
+        if expected is None:
+            assert proc.stdout == b"", payload
+        else:
+            out = json.loads(proc.stdout.decode())
+            assert out["hookSpecificOutput"]["permissionDecision"] == expected, payload
+    assert (shot_root / "data" / "raw" / SHOT).read_bytes() == b"png"

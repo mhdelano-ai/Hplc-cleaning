@@ -27,6 +27,12 @@ Contents:
 
 ## 0. The one-minute version
 
+**Before anything else (once):**
+1. Do the one-time setup (section 2).
+2. Merge the rebuild. This manual, `STATUS.md`, the tools and the guard hook are on branch
+   `claude/funny-ride-0n70uc`. Ask Claude to open a pull request for it into `main`, review it, and merge it
+   (section 9). Until it is merged, a session started from `main` doesn't see any of them.
+
 Every run goes round the same loop:
 
 1. **Open a session** on this repo in the Claude app (section 3).
@@ -102,7 +108,7 @@ Claude works on the GitHub repository `mhdelano-ai/Hplc-cleaning`. For that:
 1. Open Claude Code in the Claude app (on the web: claude.ai/code).
 2. Start a new session with the repository `mhdelano-ai/Hplc-cleaning` selected. Select **only this
    repository**. The repository's `.claude/settings.json`, which switches on the guard hook, is read
-   only when a session has one repository.
+   only when a session has one repository. It comes with the rebuild (section 0).
 3. A session's repositories are chosen when it starts. To change them, start a new session.
 
 The permission mode is picked from the dropdown next to the prompt box. In a cloud session, Claude
@@ -172,10 +178,12 @@ Or say straight away what you want ("Run 01 done, files attached ...", section 1
 **What Claude does first**, every session:
 
 1. Reads `STATUS.md` (state, next action, waiting on), then the open items in `docs/decisions.md`.
-2. Runs `python -m analysis.inbox`. A file in `data/raw/` that isn't in the ledger is unhandled work.
+2. If you named a branch (your uploads or log edits), fetches it and merges it into its own `claude/...`
+   branch.
+3. Runs `python -m analysis.inbox`. A file in `data/raw/` that isn't in the ledger is unhandled work.
    Today it shows no new files and two open ones: the 2026-12-12 screenshots, which need Empower exports
    (Run 01, part A).
-3. If your message doesn't say what you want, Claude replies in three lines: where things stand, the
+4. If your message doesn't say what you want, Claude replies in three lines: where things stand, the
    next action, the decisions waiting.
 
 **Good habits:**
@@ -334,7 +342,8 @@ For Run 01, fill [`../experiments/next-run/log.md`](../experiments/next-run/log.
 Claude makes a copy of [`../experiments/logs/TEMPLATE.md`](../experiments/logs/TEMPLATE.md).
 
 How to fill it in:
-- On a laptop or phone: edit the file on GitHub (section 9.5), or fill a copy and send it to Claude.
+- On a laptop or phone: edit the file on GitHub, on the same branch as your uploads, and name that branch
+  in your message (section 9.5). Or fill a copy and send it to Claude.
 - On paper: print it, then type the values into your message to Claude.
 - Replace every `<...>`. If a field doesn't apply, write `n/a` and the reason.
 - Leave the fields marked `<filled by Claude ...>` empty. Claude fills them after the analysis, and you
@@ -345,7 +354,7 @@ How to fill it in:
 | Field | Why |
 |---|---|
 | TUV switched on at, baseline flat at | On 2026-12-12 the condition C baseline drifted because the TUV had just been switched on |
-| Pressure at start and at end | Protocol 04 checks pressure against the pre-coating value. A rise can mean a blockage |
+| Pressure at start and at end | Protocol 04 checks the start pressure against the pre-coating value (Claude passes it to ingest with `--pressure`). A rise can mean a blockage |
 | ATP salt form, lot, made up at | ATP hydrolyses in solution, and the standard must match the reference |
 | pH of the standard (meter) | The precheck asks for it (ATTEST). It must be 2–12. An acidic plug could change PAH as it passes (hypothesis from the 12-12 log) |
 | Concentration and injection volume | They must match the pre-coating reference, or the recovery means nothing |
@@ -376,22 +385,30 @@ The steps depend on your Empower setup, so they are general:
 
 1. Process the sample set with the **same processing method as the pre-coating reference**. Set the
    integration end to **at least 5 min**.
-2. Show the peak results with these columns, one row per injection (and per peak):
-   - sample name
-   - injection number
-   - area
-   - height
-   - USP tailing
-   - width at 50 %
-   - retention time
-   - peak name, if more than one peak is integrated
+2. Show the peak results with these columns, one row per injection (and per peak). This is protocol 04,
+   Processing and export, step 2:
+   - Sample Set Name
+   - Sample Name
+   - Injection Id (or Date Acquired)
+   - Inj (the injection number)
+   - Peak Name
+   - Area
+   - Height
+   - USP Tailing
+   - Width @ 50 %
+   - Retention Time
 3. Export them as CSV. If Empower offers a "peak results" or "result set" export, use it.
-4. Include the blanks. Put "blank" or "water" in the sample name of every blank: the tools use the name
-   to tell blanks from ATP injections.
-5. Name the file `YYYY-MM-DD_04-verification_<description>.csv`, with the date the data were acquired.
+4. **Make every blank appear in the export**, also a blank with no peak (turn on reporting of missing
+   peaks, if your setup offers it). A blank with no peak may show an empty area; the tools read that as 0.
+   A blank that isn't in the export can't be checked.
+5. Put "blank" or "water" in the sample name of every blank: the tools use the name to tell blanks from
+   ATP injections. A name with both "blank" and "ATP" counts as a blank.
+6. If several conditions (such as 12-12 A, B and C) share a sample name and Injection Id can't be
+   exported, **export each condition as its own file**. Otherwise they can't be told apart.
+7. Name the file `YYYY-MM-DD_04-verification_<description>.csv`, with the date the data were acquired.
    For example: `2026-12-15_04-verification_run01_peaks.csv`. If you don't know the acquisition date, use
    today's date and put "exported" in the description.
-6. Export the pre-coating reference the same way, as its own file (Run 01, part A).
+8. Export the pre-coating reference the same way, as its own file (Run 01, part A).
 
 ### 6.2 Three ways to send files
 
@@ -400,8 +417,9 @@ The steps depend on your Empower setup, so they are general:
 2. **Upload them to `data/raw/` on a branch, on the GitHub website.**
    1. Open the repository on github.com and go to the `data/raw` folder.
    2. Choose **Add file**, then **Upload files**, and drop the files in.
-   3. Commit them to a **new branch**, not to `main`. Note the branch name.
-   4. Tell Claude: "Run 01 files are in data/raw on branch <name>."
+   3. Commit them to a **new branch**, not to `main`. Note the branch name. Put your run-log edits on the
+      same branch.
+   4. Tell Claude the branch: "Files/log on branch: <name>." Claude merges it into its own branch.
    5. Never change or delete a file that is already in `data/raw/`.
 3. **Paste the CSV text.** Open the CSV in a text editor, copy everything, and paste it into your
    message. Say what the file was called. Claude saves it in `data/raw/` exactly as pasted.
@@ -410,31 +428,38 @@ The steps depend on your Empower setup, so they are general:
 
 Type the numbers from the **Empower results table** into
 [`../experiments/next-run/atp_results.csv`](../experiments/next-run/atp_results.csv), and send it like an
-export.
+export (attach it, or commit it on your branch).
 
 - Never type numbers read off a screenshot.
-- **Delete the rows you didn't inject**, for example the optional repeats. An empty blank row would be
-  read as "a blank with no peak".
-- Enter **0** for a blank with no ATP peak.
-- Fill the `reference` rows. Without reference numbers there is no verdict.
+- Enter **0** for a blank with no ATP peak. An **empty** cell means "not entered": that blank is scored
+  "not checked", never clean.
+- **Delete the rows you didn't inject**, for example the optional repeats.
+- Split peak: enter the **sum of both areas**, and **2** in `peaks_in_window`. For a single peak, 1.
+  Without `peaks_in_window`, a split peak can be missed.
 - Fill `tailing` for every ATP row. Without it, tailing is "not checked".
-- Fill `peaks_in_window` for every ATP row: 1 for a single peak, 2 if the peak is split. Without it, a
-  split peak can be missed.
-- Leave the `2026-12-12_A`, `_B` and `_C` rows empty if you don't have those numbers. They are skipped.
+- Fill `pressure_psi` on the `run01` rows with the log's "Pressure at start". Leave it empty on the
+  `reference` rows unless the reference recorded one.
+- Fill the `reference` rows. Without reference numbers there is no verdict. If you exported the reference
+  instead, delete the `reference` rows here.
+- Delete the `2026-12-12_A`, `_B` and `_C` rows if you don't have those numbers.
 - Use a decimal point (1.32), not a decimal comma. Keep the first row (the column names) as it is, and
   save as CSV.
 
-If you send the sheet before any area is filled in, the tool stops with "no numbers yet".
+Claude saves your sheet as a dated copy in `data/raw/` (for example
+`data/raw/2026-12-15_04_run01_hand-entry.csv`) and ingests it **without** `--step`: the sheet carries its
+own step labels. If you send the sheet before any area is filled in, the tool stops with "no numbers
+yet".
 
 ### 6.4 Screenshots are pictures, not data
 
 Screenshots are welcome: they show peak shape at a glance. But:
 - Claude saves each one in `data/raw/` and marks it `needs-export` in the ledger. It then asks you for
-  the Empower export.
+  the Empower export. Once the export is ingested, Claude marks the screenshot `processed`, pointing to
+  the tidy CSV and naming the export.
 - Claude never types numbers read off a screenshot into `data/processed/`. Eye estimates can go in a run
   log, marked as eye estimates. They never count toward a verdict.
 - The ingest tool refuses images and PDFs: "Screenshots are not data. Export the peak table from Empower
-  (protocol 04 step 3)."
+  (protocol 04, Processing and export, step 2)."
 
 ### 6.5 What Claude does with your files
 
@@ -443,23 +468,37 @@ Screenshots are welcome: they show peak shape at a glance. But:
 
    ```
    python -m analysis.ingest data/raw/<reference file>.csv --step reference
-   python -m analysis.ingest data/raw/<run file>.csv --step run01 --run-log experiments/next-run/log.md
+   python -m analysis.ingest data/raw/<run file>.csv --step run01 --pressure <psi> --run-log experiments/next-run/log.md
    ```
 
-   One export with several conditions gets one label per condition, e.g.
-   `--step "Cond A=2026-12-12_A" --step "Cond B=2026-12-12_B"` (rows whose sample name contains the text
-   get the label). If the export format is new, Claude shows you the parsed table to check.
+   - `--pressure` is the log's "Pressure at start, at method flow". The end pressure stays in the log.
+   - One export with several conditions gets one label per condition, e.g.
+     `--step "Cond A=2026-12-12_A" --step "Cond B=2026-12-12_B"`. A row gets the label if its sample name,
+     sample set or date acquired contains the text (upper or lower case alike). A row that matches two
+     texts is an error; a text that matches nothing gives a warning. So short texts are risky: "A" also
+     matches "ATP".
+   - After writing, ingest prints the number of ATP and blank injections per step. For a file with several
+     conditions, or a new export format, Claude shows you these counts (and the parsed table) to check.
+   - `--peak ATP` is added only when the export names the ATP peak and also integrates a separately named
+     system or solvent peak. Otherwise every integrated peak counts; a split ATP peak counts in full and is
+     judged by the split-peak check.
+   - Your hand-entry sheet is ingested with no `--step` and no `--pressure`:
+     `python -m analysis.ingest data/raw/2026-12-15_04_run01_hand-entry.csv --run-log experiments/next-run/log.md`.
 3. Compares the run with the pre-coating reference (protocol 04):
 
    ```
-   python -m analysis.atp_recovery data/processed/<reference>.csv data/processed/<run>.csv
+   python -m analysis.atp_recovery data/processed/<reference>.csv data/processed/<run>.csv [--loq AREA] [--ref-pressure PSI]
    ```
 
-   Once D5 is decided, it adds `--loq <area>` and `--ref-pressure <psi>`.
-4. Fills the log's Processed files, Analysis and Outcome fields, and runs the log check. For Run 01 it
-   moves the log to `experiments/logs/`.
-5. Updates `STATUS.md` and the ledger, commits on a `claude/...` branch and pushes it.
-6. Sends you **one outcome message**.
+   Several files are joined. `--loq` and `--ref-pressure` are added once D5 is decided.
+4. Fills the log's Processed files, Analysis and Outcome fields. For Run 01 it also:
+   - moves the log to `experiments/logs/YYYY-MM-DD_run-01_atp-baseline.md`;
+   - points the run's ledger rows to the new path
+     (`python -m analysis.inbox mark <raw file> --status processed --processed <tidy CSV> --run-log <new path>`);
+   - sets the status line of `experiments/next-run/README.md` to "done: see <log>".
+5. Runs `python -m analysis.logcheck <log> --final` and lists the missing fields to you once.
+6. Updates `STATUS.md` and the ledger, commits on a `claude/...` branch and pushes it.
+7. Sends you **one outcome message**.
 
 ### 6.6 Reading the outcome message
 
@@ -468,6 +507,8 @@ The message starts quiet. It has:
   change.
 - Then: the criteria not checked and why; the one next step from the protocols; "Decision needed: D# ..."
   if any.
+- One extra line, if the run's README lists questions. For Run 01: ATP in the blank after ATP, whether
+  condition C repeats, the tail over the repeats, and the pH of the ATP standard.
 - Nothing else unless you ask. It doesn't repeat what `STATUS.md` already says.
 
 The tool's outcome line looks like this. **The numbers are made up**; only the shape is real:
@@ -484,14 +525,20 @@ pressure. ATP-test verdict only; not proof the polymer is gone (protocol 06).
 | **INCOMPLETE** | Nothing failed, but at least one criterion could not be checked. They are listed after "not checked:" |
 
 The criteria (protocol 04): recovery ≥ 95 % of the reference mean; tailing within ±10 % of the
-reference; at least 3 ATP injections; no ATP above the LOQ in a blank after ATP; pressure within ±10 % of
-the pre-coating value; a single peak in the ATP window. Details:
+reference; at least 3 ATP injections (fewer: "not checked", so INCOMPLETE); no ATP above the LOQ in a
+blank after ATP; pressure within ±10 % of the pre-coating value; a single peak in the ATP window. Details:
 [`../protocols/04-verification.md`](../protocols/04-verification.md).
 
 **"Not checked" means unknown, not passed.** Common reasons:
-- **blank:** the blank has a peak, but the blank LOQ isn't set yet (D5).
-- **pressure:** the pre-coating pressure, or the run's pressure, isn't in the data (D5).
+- **blank:** the blank isn't in the export, or its cell in the hand-entry sheet is empty ("no value
+  entered"); or the blank has a peak, but the blank LOQ isn't set yet (D5).
+- **pressure:** the pre-coating pressure isn't known yet (D5; Claude adds it with `--ref-pressure`), or the
+  run's pressure wasn't given. Claude takes the run's pressure from the log's "Pressure at start"
+  (`ingest --pressure`); in the hand-entry sheet it is the `pressure_psi` column.
+- **replicates:** fewer than 3 ATP injections in the step, e.g. "replicates (1 of 3 ATP injections)". The
+  step is then INCOMPLETE, not FAIL.
 - **tailing:** the export or the hand-entry sheet has no tailing values.
+- **split_peak:** the hand-entry sheet has no `peaks_in_window` values.
 
 The replicate RSD is reported but not judged until D5 is decided.
 
@@ -536,7 +583,10 @@ Say it in plain words, with the source. Examples:
 > 2026-12-20. Reason: <one line>.
 
 > D3: the reference is Empower project <name>, sample set <name>. ATP <salt form>, <concentration>,
-> <volume> µL, <wavelength> nm, <flow> mL/min, <n> injections. Pressure: <psi, or not recorded>.
+> <volume> µL, <wavelength> nm, <flow> mL/min, run time <min>, processing method <name>, <n> injections.
+> Pressure: <psi, or not recorded>.
+
+If the reference can't be found, see the FAQ entry "The pre-coating reference can't be found" (section 13).
 
 ### 7.3 What changes
 
@@ -545,8 +595,9 @@ Say it in plain words, with the source. Examples:
 2. For a ruling, Claude edits [`rulings.csv`](rulings.csv). **The hook asks you to confirm.** Approve only
    if the prompt matches what you said, with its source.
 3. Claude runs the precheck again on the plans affected. For example, with `PH_PLUG_1_13` approved with a
-   source, protocol 03 steps 1, 3 and 4 change from DEFER to PASS ("Allowed by ruling PH_PLUG_1_13"). The
-   plan as a whole stays DEFER until `WATERS_PS_FE` and `HNO3_0P1M_IN_SYSTEM` are approved too.
+   source, protocol 03 steps 1 and 4 change from DEFER to PASS ("Allowed by ruling PH_PLUG_1_13"). Step
+   3's pH line changes too, but step 3 stays DEFER until `HNO3_0P1M_IN_SYSTEM` is approved. The plan as a
+   whole stays DEFER until `WATERS_PS_FE` and `HNO3_0P1M_IN_SYSTEM` are approved too.
 4. Claude updates `STATUS.md`, commits and pushes.
 
 Rulings belong to you. Claude never approves one by itself.
@@ -627,13 +678,17 @@ connectors when it starts, so start a new session after connecting one.
 - Avoid several open PRs at once. They tend to touch `STATUS.md` and conflict.
 - **The rebuild itself** (this manual, `STATUS.md`, the tools, the hook) is on branch
   `claude/funny-ride-0n70uc`. If it isn't merged yet, ask Claude to open a PR for it, review it, and
-  merge it before Run 01's results come in.
+  merge it before anything else (section 0).
 
 ### 9.5 Editing a file yourself
 
-You can edit text files on GitHub (open the file, then the pencil icon). Commit to a new branch and
-open a PR, as above. Good candidates: `STATUS.md`, the run log, `decisions.md`. Never edit a file in
+You can edit text files on GitHub (open the file, then the pencil icon). Never edit a file in
 `data/raw/`.
+
+- **The run log:** commit to the same branch as your uploads, and name the branch in your message
+  ("Files/log on branch: <name>"). You don't need a PR: Claude merges your branch into its own, and its PR
+  carries your edits.
+- **Other files** (`STATUS.md`, `decisions.md` ...): commit to a new branch and open a PR, as above.
 
 ---
 
@@ -660,9 +715,12 @@ any decisions needed. Don't recommend any step that isn't PASS or ATTEST.
 **Results are in**
 
 ```
-Run 01 done. Files: <attached / in data/raw on branch <name> / pasted below>.
-Reference = Empower project <name>, sample set <name>; ATP <conc> in <volume> µL; <nm> nm.
-Log: <attached / values below: TUV on 09:10, flat 09:55, pressure 2100 -> 2110 psi, ATP pH 3.6 ...>.
+Run 01 done. Files: <attached / in data/raw on the branch below / pasted below>.
+Files/log on branch: <name or none>.
+Reference (D3) = Empower project <name>, sample set <name>; ATP <salt form>, <conc> in <volume> µL; <nm> nm;
+<flow> mL/min; run time <min>; processing method <name>; <n> injections; pressure <psi, or not recorded>.
+12-12 conditions: A = <sample name / sample set / Injection Id>, B = <...>, C = <...> (or: not exported).
+Log: <attached / on the branch above / values below: TUV on 09:10, flat 09:55, pressure 2100 -> 2110 psi, ATP pH 3.6 ...>.
 Please ingest, compare with the reference, fill the log and STATUS.md, commit, and send me the outcome message.
 ```
 
@@ -724,6 +782,7 @@ Open a pull request for this branch into main, with a short summary of what chan
 - write plans as CSVs and run the pre-run check before recommending anything;
 - explain decisions and their options, and show what each choice would unlock;
 - draft emails, such as the Waters questions;
+- merge a branch you name (your uploads or log edits) into its own `claude/...` branch;
 - save your files in `data/raw/`, build tidy CSVs, compare them with the reference, and fill the run log;
 - keep `STATUS.md`, `docs/decisions.md` and the ledger current;
 - commit and push on `claude/...` branches, and open a PR when you ask;
@@ -796,23 +855,43 @@ The hand-entry sheet has no areas. Fill it (section 6.3), or send the Empower ex
 
 **`atp_recovery` says "no ATP rows with step == 'reference'"**
 The pre-coating reference isn't in the files compared. It has to be found and exported first (D3, Run 01
-part A).
+part A). If it can't be found, see the next entry.
+
+**The pre-coating reference can't be found** (D3)
+Tell Claude. These are options for you to decide, not decisions yet:
+- (a) Keep looking: the Empower project or audit trail, a lab notebook, a colleague.
+- (b) Once new uncoated PEEK tubing and loop are fitted, run a fresh reference on the uncoated parts. This
+  is approximate: the needle and the valve are still the same.
+- (c) No reference: Claude reports Run 01 and later runs relative to Run 01. That gives a trend only; no
+  PASS is possible.
+
+Run 01's data are kept either way. Tell Claude your choice as a D3 decision (section 7.2).
 
 **The ingest tool says "no step label"**
 Each export needs a label (`--step run01`, `--step reference` ...). Tell Claude what the file contains.
 
-**The ingest tool warns "injection numbers restart or repeat"**
-Empower's injection number can count per vial. The tool renumbers the injections in file order. Check
-that the file order is the order you injected.
+**The ingest tool says "this file carries its own step labels; run ingest without --step"**
+It is the hand-entry sheet (or another file with a `step` column). Claude runs ingest again without
+`--step`.
+
+**The ingest tool warns that injection numbers repeat**
+Empower's injection number can count per vial. When numbers repeat within a step, the tool renumbers the
+injections 1, 2, 3 ... in file order, and takes file order as the order you injected. Check that it is.
+
+**The ingest tool warns that injections were "built from several rows"**
+The export has no Peak Name column, and several rows share a sample name and injection number, so they
+look like one injection. Export Injection Id, Sample Set Name or Date Acquired too, or export each
+condition as its own file (section 6.1).
 
 **A decimal comma was reported**
-Export with decimal points (1.32), not commas.
+The ingest tool refuses a file with decimal commas (0,187); it never guesses the number. Export with
+decimal points (1.32).
 
-**The 2026-12-12 conditions show "failed: replicates"**
-Protocol 04 needs at least 3 ATP injections per step. The 12-12 log has one trace per condition (A, B,
-C); replicates were not recorded, which doesn't mean none were run. If Empower has more injections of a
-condition, export them with the same label. Otherwise read their recovery and tailing as a comparison,
-not a verdict.
+**The 2026-12-12 conditions show "not checked: replicates (1 of 3 ATP injections)"**
+Protocol 04 needs at least 3 ATP injections per step, so these steps can't PASS: they are INCOMPLETE, or
+FAIL if another criterion fails. The 12-12 log has one trace per condition (A, B, C); replicates were not
+recorded, which doesn't mean none were run. If Empower has more injections of a condition, export them
+with the same label. Otherwise read their recovery and tailing as a comparison, not a verdict.
 
 **I uploaded the wrong file to `data/raw/`**
 Leave it there. Ask Claude to mark it ignored, with the reason:

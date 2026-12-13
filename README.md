@@ -37,7 +37,8 @@ There are two routes for the PEEK parts. Choosing between them is decision D4, a
    - The PEEK needle, loop and tubing come off and are stripped on the bench with four independent
      mechanisms: hot 1 M NaOH → SDS in NaOH → 0.5 % NaOCl → pH 3 / 3 M NaCl → acidified IPA:water.
    - The valve, flow cell, syringe and wash lines get Waters' own polymer clean (WKB16167) and a citric acid
-     step, all within pH 2–12.
+     step, all within pH 2–12. This I-sequence is not yet a checked plan; its citric acid step waits on
+     decision D9, and the protocol 06 check of the valve and flow cell waits on D8.
    - Judgment estimates ([`docs/confidence-assessment.md`](docs/confidence-assessment.md)): ≈ 93 % for
      cleaning alone; ≈ 98 % with verify, repeat once, and replace any part that still fails.
 2. **In-system** ([`protocols/03-in-system-cleaning.md`](protocols/03-in-system-cleaning.md)): 0.1 M NaOH
@@ -94,8 +95,8 @@ literature/                references
 pip install -r requirements.txt
 python -m analysis.inbox                                    # unhandled data
 python -m analysis.precheck experiments/next-run/plan.csv   # check a plan before running it
-python -m analysis.ingest data/raw/<file>.csv --step run01  # Empower export → data/processed/
-python -m analysis.atp_recovery data/processed/<file>.csv   # ATP verdicts vs the pre-coating reference
+python -m analysis.ingest data/raw/<file>.csv --step run01 [--pressure PSI]  # export → data/processed/
+python -m analysis.atp_recovery data/processed/<reference>.csv data/processed/<run>.csv  # ATP verdicts
 python -m analysis.logcheck experiments/next-run/log.md     # missing run-log fields
 pytest analysis/tests
 ```
