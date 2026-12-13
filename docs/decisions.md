@@ -92,6 +92,11 @@ precheck and updates `STATUS.md`.
   the alternative. Draft plan: `experiments/plans/run01-neutral-marker.csv` (precheck PASS). Catalog:
   `ADENOSINE_STD`, `CAFFEINE_STD`. Before a run, the ingest and recovery tools need a "marker" sample
   type, and the Run 01 packet needs updating.
+- **Your method (2026-12-13):** "Figure out what caffeine wavelength and concentration would get closest
+  to atp at 259 nm and 28 ug/ml". So: 259 nm, ATP 28 µg/mL. Still needed for D3: the salt form (is the
+  28 µg/mL the salt or ATP?), the injection volume, and whether the pre-coating reference used the same.
+  Claude's answer: caffeine 25 µg/mL at 259 nm in the same method (22–28 µg/mL depending on the salt
+  form); table in `literature/references.md`, "Neutral markers".
 
 ### D4 — Route for the PEEK parts after Run 01
 

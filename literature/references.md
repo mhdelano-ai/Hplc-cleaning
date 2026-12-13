@@ -172,8 +172,40 @@ Catalog rows `ADENOSINE_STD` and `CAFFEINE_STD` in `experiments/solutions.csv`; 
   analysis". Caffeine is used as a probe "to ensure that no sample is being trapped in the system".
   Quoted from a search summary: the page returned 503 on 2026-12-13 and was not read. UNVERIFIED.
   https://www.waters.com/nextgen/en/library/application-notes/2011/acquity-uplc-i-class-assessing-carryover-uplc-uv-analysis.html
-- Caffeine conjugate-acid pKa about 0.6 and absorbance maximum near 273 nm: from memory, no source
-  yet. UNVERIFIED.
+- PubChem CID 2519, caffeine (HSDB entries): conjugate-acid pKa 0.7; pH of an aqueous solution 6.9;
+  solubility 21.6 g/L at 25 °C. https://pubchem.ncbi.nlm.nih.gov/compound/2519 . Mattoo, Pai &
+  Krishnamurthy (1977) Indian J. Chem. 15A, 141–143: pKb 12.98 (conjugate-acid pKa about 1), absorbance
+  0.34 at 245.5 nm and 1.26 at 273.2 nm for the same solution.
+  https://nopr.niscpr.res.in/bitstream/123456789/52901/1/IJCA%2015A(2)%20141-143.pdf
+- Thermo Fisher application note, caffeine quantification with the GENESYS UV-Vis: "the molar
+  absorptivity was estimated to be 9.59 x 10 -3 μM-1 cm-1" (9,590 M⁻¹ cm⁻¹, 272 nm, water).
+  https://documents.thermofisher.com/TFS-Assets/CAD/Application-Notes/genesys-caffeine-quantification-app-note-1620197.pdf
+- Yu et al. (2019), Water Research: molar absorption spectrum of caffeine in water (figure). Digitized
+  by Claude: about 9,580 at 272.5–273 nm and about 5,950 at 259 nm. Belay et al. (2008) Food Chem.
+  108, 310–315 has the same spectral shape (its text value of 1115 m² mol⁻¹ is internally
+  inconsistent: not used). Digitized values: ±1–2 %, UNVERIFIED as tabulated data.
+  https://dr.ntu.edu.sg/server/api/core/bitstreams/0da2fdb2-3f96-44bb-bfae-aa16f4a86b09/content
+- Sigma-Aldrich product information sheet A2383, ATP disodium salt: E(mM) 15.4 at 259 nm, pH 7
+  (from Bock et al. 1956, Arch. Biochem. Biophys. 62, 253–264, not read); pKa 4.0 and 6.5; pH about 3.5
+  at 50 mg/mL; FW 551.14 (anhydrous). pH 2: 14.7 at 257 nm (Sigma A5394). Free acid 507.18;
+  Na2ATP·3H2O 605.19 (Roche ATPD-RO).
+  https://www.sigmaaldrich.cn/deepweb/assets/sigmaaldrich/product/documents/415/339/a2383pis.pdf
+- ACQUITY UPLC System Operator's Guide 71500082502 Rev E, appendix B (TUV): 5 nm bandwidth, ±1 nm
+  accuracy, ±0.25 nm repeatability, 10 mm / 500 nL standard cell, ≤ 5 % deviation at 2.5 AU. Waters
+  WKB1679: dual-wavelength mode allows only 1 or 2 Hz. (A third-party copy; the current TUV guide
+  715004733 was not read.) https://condor.depaul.edu/jmaresh/instruments/Instruments/HPLC/UPLC%20manual.pdf
+
+Caffeine to match 28 µg/mL ATP at 259 nm (computed 2026-12-13; ATP salt form unknown):
+
+| ATP basis | ATP µM | A259, 1 cm | Caffeine at 259 nm | Caffeine at 273 nm |
+|---|---|---|---|---|
+| Free acid (507.18) | 55.2 | 0.82–0.85 | 27–28 µg/mL | 17 µg/mL |
+| Na2ATP anhydrous (551.14) | 50.8 | 0.76–0.78 | 25 µg/mL | 16 µg/mL |
+| Na2ATP·3H2O (605.19) | 46.3 | 0.69–0.71 | 23 µg/mL | 14 µg/mL |
+
+A259 ranges: ATP at its own pH (about 4.5, computed) to pH 7. Caffeine ε 5,950 at 259 nm and 9,600 at
+273 nm. At 259 nm caffeine and ATP (free acid) absorb almost the same per gram (30.6 and 30.4 L g⁻¹
+cm⁻¹). Caffeine's slope there is +5 to +7 %/nm; at 273 nm it is under 1 %/nm.
 
 ## To find
 
