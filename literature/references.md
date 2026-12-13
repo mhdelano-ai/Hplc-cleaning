@@ -200,7 +200,7 @@ Caffeine to match 28 µg/mL ATP at 259 nm (computed 2026-12-13; ATP salt form un
 | ATP basis | ATP µM | A259, 1 cm | Caffeine at 259 nm | Caffeine at 273 nm |
 |---|---|---|---|---|
 | Free acid (507.18) | 55.2 | 0.82–0.85 | 27–28 µg/mL | 17 µg/mL |
-| Na2ATP anhydrous (551.14) | 50.8 | 0.76–0.78 | 25 µg/mL | 16 µg/mL |
+| **Na2ATP anhydrous (551.14): your standard** | 50.8 | 0.76–0.78 | **25 µg/mL** | 16 µg/mL |
 | Na2ATP·3H2O (605.19) | 46.3 | 0.69–0.71 | 23 µg/mL | 14 µg/mL |
 
 A259 ranges: ATP at its own pH (about 4.5, computed) to pH 7. Caffeine ε 5,950 at 259 nm and 9,600 at

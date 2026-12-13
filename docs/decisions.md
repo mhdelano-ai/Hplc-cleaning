@@ -93,10 +93,11 @@ precheck and updates `STATUS.md`.
   `ADENOSINE_STD`, `CAFFEINE_STD`. Before a run, the ingest and recovery tools need a "marker" sample
   type, and the Run 01 packet needs updating.
 - **Your method (2026-12-13):** "Figure out what caffeine wavelength and concentration would get closest
-  to atp at 259 nm and 28 ug/ml". So: 259 nm, ATP 28 µg/mL. Still needed for D3: the salt form (is the
-  28 µg/mL the salt or ATP?), the injection volume, and whether the pre-coating reference used the same.
-  Claude's answer: caffeine 25 µg/mL at 259 nm in the same method (22–28 µg/mL depending on the salt
-  form); table in `literature/references.md`, "Neutral markers".
+  to atp at 259 nm and 28 ug/ml". So: 259 nm, ATP 28 µg/mL. Salt form: disodium, anhydrous (you,
+  2026-12-13, verbatim below), so 28 µg/mL = 50.8 µM, A259 about 0.76–0.78 (1 cm, computed). Still
+  needed for D3: the injection volume, and whether the pre-coating reference used the same conditions.
+  Claude's answer: caffeine 25 µg/mL at 259 nm in the same method; table in `literature/references.md`,
+  "Neutral markers".
 
 ### D4 — Route for the PEEK parts after Run 01
 
@@ -215,6 +216,12 @@ precheck and updates `STATUS.md`.
 | 2026-12-11 | System facts from the interview: FL sampler, 0.2 mL/min, PEEK parts with no spares, 10-bilayer uncured film built at pH 6.8 in MES, stepwise clean | You | `docs/system-configuration.md` | Everywhere |
 
 ## Verbatim answers received
+
+### 2026-12-13 — you (in the Claude session), the ATP salt form
+> The salt form is disodium anhydrous
+
+Decisions affected: D3 (salt form answered; the reference's location, injection volume and conditions
+still open). No ruling changed.
 
 ### 2026-12-13 — you (in the Claude session)
 > yes, open the PR and mark the NaCl line bench only

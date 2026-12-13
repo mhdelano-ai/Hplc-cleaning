@@ -30,8 +30,8 @@ There are two routes for the PEEK parts (decision D4), and neither can start yet
    - About 30 min at the Empower PC, plus about 1.5 h at the instrument.
    - **Open proposal (D3):** add a neutral marker (adenosine, or caffeine) to the sample set, as a same-day
      reference that doesn't depend on the system's history. Draft: `experiments/plans/run01-neutral-marker.csv`
-     (precheck PASS). Caffeine to match your ATP (28 µg/mL, 259 nm): 25 µg/mL at 259 nm in the same method
-     (22–28 µg/mL depending on the ATP salt form; check both in a cuvette). If you say yes, Claude updates the packet and the tools first (about 25 min more at the
+     (precheck PASS). Caffeine to match your ATP (Na2ATP anhydrous, 28 µg/mL, 259 nm): 25 µg/mL at 259 nm
+     in the same method (check both in a cuvette). If you say yes, Claude updates the packet and the tools first (about 25 min more at the
      instrument). Until then the packet stays as it is.
 
 At the same time, at your desk:
@@ -115,5 +115,5 @@ part A).
   - the rebuild merged into `main` (mhdelano-ai/hplc-cleaning PR 5); the Run 01 precheck re-run: still PASS
   - your doubt that the system was ever fresh for ATP (recorded under D3); neutral-marker proposal drafted
     (catalog rows, plan, references), not yet in the Run 01 packet
-  - your method recorded: 259 nm, ATP 28 µg/mL (salt form still open, D3); caffeine match computed and
+  - your method recorded: 259 nm, ATP 28 µg/mL, disodium salt anhydrous (D3, part); caffeine match computed and
     sourced (`literature/references.md`, "Neutral markers")

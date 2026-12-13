@@ -15,7 +15,7 @@ Answers from the user interview (2026-12-11). Items marked TBD are still open.
 | Flow rate | **0.2 mL/min** (100 µL loop sweeps out in ~30 s) |
 | Detection wavelength | **259 nm** (you, 2026-12-13; that the pre-coating reference used it too: to confirm, Run 01 part A) |
 | System pressure at 0.2 mL/min, pre-coating | TBD (decision D5) |
-| ATP standard: salt form, concentration, injection volume | **28 µg/mL** (you, 2026-12-13); salt form (so the basis of the 28 µg/mL) and injection volume TBD (decision D3) |
+| ATP standard: salt form, concentration, injection volume | **Disodium salt, anhydrous** (FW 551.14), **28 µg/mL** = 50.8 µM (you, 2026-12-13); injection volume TBD (decision D3) |
 | Part numbers of the user-fitted needle and loop | TBD (decision D6) |
 
 ## Parts with the film (all PEEK, user-fitted)

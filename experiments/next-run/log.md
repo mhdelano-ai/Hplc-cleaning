@@ -28,8 +28,8 @@ new path and checks it again with `--final`.
 - Pressure at end, at method flow (psi): <required>
 
 ## ATP standard
-- ATP salt form, supplier and lot: <required: e.g. disodium salt, supplier, lot>
-- Concentration and injection volume: <required: and whether they match the pre-coating reference>
+- ATP salt form, supplier and lot: disodium salt, anhydrous (you, 2026-12-13); supplier and lot: <required>
+- Concentration and injection volume: 28 µg/mL (you, 2026-12-13); injection volume: <required: and whether both match the pre-coating reference>
 - Made up at (date, time): <required>
 - pH of the standard (meter): <required: must be 2–12; if not, don't inject it and tell Claude>
 
