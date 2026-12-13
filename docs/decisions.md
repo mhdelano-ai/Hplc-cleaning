@@ -191,6 +191,7 @@ precheck and updates `STATUS.md`.
 
 | Date | Decision | By | Evidence | Used in |
 |---|---|---|---|---|
+| 2026-12-13 | The "pH 3 / 3 M NaCl candidate" bullet in `docs/compatibility-and-safety.md` is marked **bench only** (protocol 05 B4; dropped from protocol 03 on 2026-12-12). Wording only: no limit changes | You, 2026-12-13 (verbatim below) | Protocol 03 revision of 2026-12-12; `experiments/solutions.csv` `NACL_3M_PH3` in_system_ok=no | `docs/compatibility-and-safety.md`, "The rest of the flow path" |
 | 2026-12-13 | The 2026-12-12 run log's NaCl injection, phosphate / medronic acid injection and ~10 mM NaCl mobile phase are **superseded**: they conflict with protocol 03 hard rules 1–2 and "The pump only ever pumps water", which were written later the same day | Recorded by Claude from protocol 03's own rules. To reverse it, change protocol 03 | `protocols/03-in-system-cleaning.md` hard rules | `experiments/plans/2026-12-12_proposed-next.csv` → precheck BLOCK; `experiments/solutions.csv` (`PHOSPHATE_BUF` in_system_ok=no) |
 | 2026-12-13 | Run 01 (water and ATP only) comes before any further chemistry | Claude's proposal; you decide when to run it | Several decisions ahead (D4, D5; protocol 03 steps 1 and 5) need ATP numbers against the reference | `experiments/next-run/` |
 | 2026-12-12 (evening) | Protocol 03 revised for a PAH-only residue: NaOH → Fe²⁺/persulfate → HNO₃ → NaOH. The pump pumps only water. Injection plugs pH 1–13 (source to be recorded) | You | Commit d3a14f9 | Protocol 03 |
@@ -201,7 +202,12 @@ precheck and updates `STATUS.md`.
 
 ## Verbatim answers received
 
-None yet. Use this format:
+### 2026-12-13 — you (in the Claude session)
+> yes, open the PR and mark the NaCl line bench only
+
+Decisions affected: none (wording in `docs/compatibility-and-safety.md`; no ruling changed).
+
+Format for new entries:
 
 ```
 ### YYYY-MM-DD — <who> (<email / phone / document>, <case or reference number>)

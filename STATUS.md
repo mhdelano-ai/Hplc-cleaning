@@ -58,7 +58,6 @@ At the same time, at your desk:
 | New 0.010 in PEEK tubing | Not ordered | D6, so protocol 06, so the bench strip | When ordered, note the expected date here |
 | Pre-coating ATP reference | Not located | D3, so every ATP verdict | Run 01, part A. If it can't be found, the options are under D3 |
 | Your answers on D5 (LOQ, pressure, RSD rule, "change") | — | Complete ATP verdicts | After Run 01 |
-| Your OK to mark the "pH 3 / 3 M NaCl candidate" bullet in `docs/compatibility-and-safety.md` as bench only (protocol 05 B4) | 2026-12-13 | Nothing (precheck already BLOCKs it in-system); keeps the safety doc consistent | Guarded file: Claude edits it only on your OK |
 
 ## Critical path
 
@@ -111,3 +110,4 @@ part A).
   - the Run 01 packet
   - two review rounds (code, safety, a cold-start walkthrough of the manual); 722 tests pass
   - the Waters questions saved as a Gmail draft (no recipient, not sent)
+  - on your OK: the safety doc's "pH 3 / 3 M NaCl candidate" bullet marked bench only; the rebuild PR opened

@@ -71,7 +71,8 @@ approved with a source, the precheck returns DEFER for that solution in-system.
 
 - The I-Class (non-Bio) wetted path includes stainless steel. **Chloride at high
   concentration and low pH is corrosive to stainless steel**: keep exposure to the
-  pH 3 / 3 M NaCl candidate short, and flush with water immediately afterwards. Consider
+  pH 3 / 3 M NaCl candidate (now bench only: protocol 05 B4; dropped from protocol 03 on
+  2026-12-12) short, and flush with water immediately afterwards. Consider
   whether the cleaner can be confined to the sample manager (needle/loop/valve) with the
   pump flushing only water.
 - **Chloride in-system (note, 2026-12-13):** while protocol 03 is the in-system plan, no chloride
