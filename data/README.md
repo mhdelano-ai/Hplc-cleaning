@@ -42,7 +42,7 @@ To set a status by hand:
 - ATP tests (protocol 04): build them with
   `python -m analysis.ingest data/raw/FILE.csv --step LABEL [--pressure PSI] [--run-log LOG]`. This also
   updates the ledger. Columns are listed in protocol 04. `--pressure` is the run log's "Pressure at start",
-  for a file that holds one run. `--type TEXT=atp` (or `TEXT=blank`) sets the sample type of rows whose
+  for a file that holds one run. `--type TEXT=atp` (or `TEXT=blank`, `TEXT=marker`) sets the sample type of rows whose
   sample name contains TEXT, when a name breaks the naming rule (protocol 04, Sample names).
 - The hand-entry sheet (`experiments/next-run/atp_results.csv`, filled) is saved as
   `raw/YYYY-MM-DD_04_<description>_hand-entry.csv` and ingested **without** `--step`, `--pressure` or

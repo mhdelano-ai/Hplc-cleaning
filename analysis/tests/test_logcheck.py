@@ -91,7 +91,10 @@ def test_next_run_log_has_missing_fields(capsys):
     out = capsys.readouterr().out
     assert "missing" in out
     missing = missing_fields(NEXT_LOG, TEMPLATE)
-    assert missing and set(missing) <= set(_labels("required"))
+    assert missing
+    extra = set(missing) - set(_labels("required"))
+    # Fields the run log adds beyond the template (the caffeine marker section, D3) count too.
+    assert extra and all("caffeine" in m.casefold() or "marker" in m.casefold() for m in extra), extra
 
 
 # --- review finding code-18 / B2 --------------------------------------------------------------
@@ -123,3 +126,25 @@ def test_value_on_the_next_plain_line_counts():
     from analysis.logcheck import is_missing
     assert all(is_missing(values[k]) for k in ("operator", "parts in the flow path",
                                                "wavelength (nm)"))
+
+
+# --- review finding packet-F2 / docs-F1: pre-filled text must not hide a placeholder ---------
+
+def test_required_placeholder_after_prefilled_text_is_missing(tmp_path):
+    text = _fill(TEMPLATE.read_text()).replace(
+        "- Operator: some value", "- Operator: M. (lab) <required: full name>")
+    log = tmp_path / "log.md"
+    log.write_text(text)
+    assert missing_fields(log, TEMPLATE) == ["Operator"]
+
+
+def test_log_only_required_field_is_reported(tmp_path, capsys):
+    text = _fill(TEMPLATE.read_text()) + (
+        "\n## Extra section\n- Marker lot: <required: lot number>\n- Marker note: done\n")
+    log = tmp_path / "log.md"
+    log.write_text(text)
+    assert missing_fields(log, TEMPLATE) == ["Marker lot"]
+    assert main([str(log)]) == 1
+    assert "Marker lot" in capsys.readouterr().out
+    log.write_text(text.replace("<required: lot number>", "LOT 42"))
+    assert missing_fields(log, TEMPLATE) == []

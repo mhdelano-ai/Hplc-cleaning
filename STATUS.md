@@ -1,6 +1,6 @@
 # Status
 
-**Last updated:** 2026-12-13 (caffeine marker added to Run 01; before Run 01).
+**Last updated:** 2026-12-14 (review fixes for the caffeine marker; before Run 01).
 Read this first. Claude updates it at the end of every session that changes something; you can edit it any
 time.
 
@@ -117,3 +117,13 @@ part A).
     sourced (`literature/references.md`, "Neutral markers")
   - your decision (D3): caffeine added to Run 01 (plan steps M1, M2; README, log, hand-entry sheet);
     ingest and atp_recovery learned the "marker" sample type (caffeine reported, never judged)
+- **2026-12-14:** adversarial review of the caffeine change (3 reviewers, each checked by a verifier; 21 of
+  23 findings confirmed, all fixed):
+  - tools: caffeine names like "Caff" or "Caf_1" are recognized; `--peak ATP` keeps a caffeine peak that
+    Empower named "ATP"; a blank is judged against the injection just before it (the blank after caffeine
+    is the marker's, not ATP's); without a reference the caffeine lines still print
+  - log check: a field with pre-filled text that still holds `<required ...>` counts as missing, and so do
+    fields the run log adds beyond the template (the caffeine section)
+  - Run 01 log: caffeine section (lot, made up, concentration, pH, cuvette check, sample names)
+  - docs synced (manual 4.3, 6.1, 6.3, 6.6, 10; protocol 04; CLAUDE.md; data README; references caption);
+    the README remake recipe is given in µL of stock. 762 tests pass; Run 01 precheck PASS

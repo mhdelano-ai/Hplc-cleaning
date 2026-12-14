@@ -29,13 +29,14 @@ The sample set:
 7. **Blank (water), ATP ×3, blank.**
 8. Optional: ATP ×5 in a row, then a blank. Does the tail shrink from one injection to the next?
 
-Run 01 adds a caffeine marker before the ATP (your decision of 2026-12-13, D3): blank, caffeine ×3
-(25 µg/mL, same method), blank, then the set above. Whether later ATP tests carry it too is not decided
+Run 01 adds a caffeine marker before the ATP (your decision of 2026-12-13, D3). Written out, Run 01 is:
+blank, caffeine ×3 (25 µg/mL, same method), blank, ATP ×3, blank (then the optional ATP ×5 and blank). The
+blank after the caffeine also serves as the blank before the ATP. Whether later ATP tests carry it too is not decided
 yet. Caffeine is reported next to ATP, never judged.
 
 **Sample names.** The analysis tells blanks from ATP injections by the sample name. A name with "water",
 "blank" or "blk" counts as a blank, even if it also has "ATP".
-- ATP sample names must not contain "water", "blank" or "blk" (for example "ATP std").
+- ATP sample names must not contain "water", "blank", "blk" or "caffeine" (for example "ATP std").
 - Blank names should contain "Blank" and not "ATP" (for example "Blank 1", "Blank 2").
 - Caffeine (when used): the name contains "Caffeine", and not "ATP", "water", "blank" or "blk"
   (for example "Caffeine 25"). The tools call it the marker.
@@ -80,7 +81,9 @@ python -m analysis.ingest data/raw/<file>.csv --step <label> [--pressure PSI] [-
 - **Which peaks count.** Without `--peak`, the area of an injection is the sum of every integrated peak in
   it. A split ATP peak therefore counts in full in the recovery, and is judged separately by the
   single-peak criterion. Use `--peak ATP` only when the export names the ATP peak and also integrates a
-  separately named system or solvent peak: the named system peak is then left out.
+  separately named system or solvent peak: the named system peak is then left out. Caffeine processed
+  with the ATP method may come out with its peak named "ATP"; the tools handle that: a caffeine row
+  counts a peak named "Caffeine" or "ATP", and a blank counts both.
 - Several conditions in one export: repeat `--step TEXT=LABEL`. TEXT is matched, ignoring case, anywhere
   in the sample name, the sample set name and the date acquired. Ingest prints how many ATP and blank
   injections each step got; check them.

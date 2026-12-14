@@ -105,9 +105,12 @@ Fill in the log as you go. The fields in [`log.md`](log.md) are the facts nobody
    - **Caffeine:** 25.0 mg in 25.00 mL water (1 mg/mL stock), then 625 µL of the stock to 25.00 mL =
      **25 µg/mL**. Note the lot and time and **measure its pH** (expected near neutral; must be 2–12).
    - **Optional cuvette check:** read the ATP standard and the caffeine at 259 nm in a 1 cm cuvette against
-     water. Expect about 0.76 each (computed). If caffeine ÷ ATP is outside 0.9–1.1, remake the caffeine at
-     25 × A(ATP) ÷ A(caffeine) µg/mL. Match the two solutions this way, never to ATP peaks from this
-     system: ATP may be held back there, which is what the test measures.
+     water. Expect about 0.76 each (computed). If caffeine ÷ ATP is outside 0.9–1.1, remake the caffeine:
+     pipette 625 × A(ATP) ÷ A(caffeine) µL of the stock to 25.00 mL, read it again, and write the new
+     concentration (25 × A(ATP) ÷ A(caffeine) µg/mL) in the log. Match the two solutions this way, never to
+     ATP peaks from this system: ATP may be held back there, which is what the test measures.
+   - **If the pre-coating reference was not read at 259 nm, tell Claude before injecting caffeine.** The
+     25 µg/mL match holds at 259 nm only.
 5. **Method:** use the reference's flow, wavelength and injection volume, with a **run time of at least
    5 min**. Once the method flow is running, record the pressure before the first injection: this is the
    log's "Pressure at start".
@@ -124,7 +127,7 @@ Fill in the log as you go. The fields in [`log.md`](log.md) are the facts nobody
    peaks.
 9. **Process** both sets with the reference's processing method, integration end at least 5 min. **Export
    the peak results** with the columns of Part A, every blank included, for example
-   `2026-12-15_04-verification_run01_peaks.csv`.
+   `2026-12-15_04-verification_run01_peaks.csv`. One export with both sets, or one per set: either works.
 10. **Optional:** also export the chromatogram traces (ASCII/CSV) of each set. They help Claude look at peak
     shape (split peaks, tails).
 

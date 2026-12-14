@@ -21,11 +21,13 @@
 - A blank that is in the export but has no integrated peak gets area 0 and peaks_in_window 0.
 - sample_type: --type TEXT=atp|blank|marker first; else a sample-type column if present; else
   the sample name: "blank", "water" or "blk" -> blank (even if the name also has "atp" or
-  "caffeine"; a warning is printed that names --type), else "caffeine" (or "caf" as a word) ->
-  marker, the neutral marker (decision D3; a warning if the name also has "atp"), anything
-  else -> atp.
-- With --peak NAME, a marker injection's area is its peaks named like the marker ("caffeine"
-  or "caf") plus unnamed peaks; ATP and blank injections use the NAME peak as described above.
+  "caffeine"; a warning is printed that names --type), else a word starting with "caf"
+  (Caffeine, Caff, Caf_1) -> marker, the neutral marker (decision D3; a warning if the name
+  also has "atp"), anything else -> atp. A sample-type cell with "caffeine" or "marker" -> marker.
+- With --peak NAME, a marker injection's area is its peaks named like the marker (a word
+  starting with "caf"); if it has none, its NAME peak (processed with the ATP method, the
+  caffeine peak is named like ATP); plus unnamed peaks. A blank's area also counts peaks named
+  like the marker (caffeine carryover). ATP injections use the NAME peak as described above.
 - Empower summary rows (Mean, Std. Dev., % RSD, ...) are dropped, but only when they have no
   injection number. A row with an injection number is never dropped ("Std" is a standard).
 - Injection numbers that are all present and unique within a step are kept (rows sorted by
@@ -127,7 +129,8 @@ _UNIT_SUFFIX = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]\s*$")
 _COMMA_NUMBER = re.compile(r"^[+-]?\d+,\d+([eE][+-]?\d+)?$")
 _EURO_THOUSANDS = re.compile(r"^[+-]?\d{1,3}(\.\d{3})+,\d+$")
 _BLANK_NAME = re.compile(r"blank|water|blk")
-_MARKER_NAME = re.compile(r"caffeine|\bcaf\b")
+# any word that starts with "caf": Caffeine, Caff, Caf_1, CAF25, and misspellings like Caffiene
+_MARKER_NAME = re.compile(r"(?<![a-z])caf")
 # Date Acquired: a time zone at the end ("EST", "UTC+1", "+01:00", "Z") is set aside.
 _TZ_SUFFIX = re.compile(r"(?:\s+[A-Za-z]{2,5}|\s*(?:UTC|GMT)?[+-]\d{1,2}(?::?\d{2})?|(?<=\d)Z)$")
 _DATE_FORMATS = {  # date order -> formats; a time of day is always needed
@@ -595,7 +598,12 @@ def tidy(
                                 f"{text['sample_type']!r}")
             stype = kind
         elif stype not in SAMPLE_TYPES:
-            inferred = "blank" if "blank" in stype else _infer_type(text["sample_name"])
+            if "blank" in stype:
+                inferred = "blank"
+            elif "marker" in stype or _names_marker(stype):
+                inferred = "marker"
+            else:
+                inferred = _infer_type(text["sample_name"])
             if stype:
                 warnings.append(f"{where}: sample type {text['sample_type']!r} is not "
                                 "atp/blank/marker; "
@@ -618,14 +626,21 @@ def tidy(
                                 f"'TEXT=atp' (e.g. --type {example}).")
             stype = inferred
 
-        # peaks: with --peak, ATP and blank rows use the named peak (plus unnamed peaks);
-        # marker rows use peaks named like the marker (plus unnamed peaks)
+        # peaks: with --peak, ATP rows use the named peak; marker rows the caffeine-named peaks,
+        # else the named (in-window) peak; blank rows the named and caffeine-named peaks.
+        # Unnamed peaks always count.
         if peak:
-            def wanted(i: int) -> bool:
-                name = raw.at[i, "peak_name"].strip().lower()
-                return bool(_MARKER_NAME.search(name)) if stype == "marker" else name == want
-            named = [i for i in peak_rows if wanted(i)]
-            unnamed = [i for i in peak_rows if not raw.at[i, "peak_name"].strip()]
+            def pname(i: int) -> str:
+                return raw.at[i, "peak_name"].strip().lower()
+            as_peak = [i for i in peak_rows if pname(i) == want]
+            as_marker = [i for i in peak_rows if pname(i) and _names_marker(pname(i))]
+            if stype == "marker":
+                named = as_marker or as_peak
+            elif stype == "blank":
+                named = sorted(set(as_peak) | set(as_marker))
+            else:
+                named = as_peak
+            unnamed = [i for i in peak_rows if not pname(i)]
             sel = [i for i in peak_rows if i in named or i in unnamed]
             main_rows = named or unnamed
         else:
@@ -647,15 +662,18 @@ def tidy(
             area, n_peaks = math.nan, 0
             what = f"{MARKER_WORD} (marker)" if stype == "marker" else "ATP"
             if peak and peak_rows:
-                named_as = f"like {MARKER_WORD!r}" if stype == "marker" else repr(peak)
+                named_as = (f"like {MARKER_WORD!r} or {peak!r}" if stype == "marker"
+                            else repr(peak))
                 warnings.append(f"{where}: no peak named {named_as}; area left empty")
             else:
                 warnings.append(f"{where}: {what} injection with no integrated peak; area left "
                                 "empty. Check it was injected"
                                 + ("." if stype == "marker"
                                    else "; if the peak is truly absent, the recovery is 0."))
-        if peak and not named and sel and stype == "atp":
-            warnings.append(f"{where}: no peak named {peak!r}; area from unnamed peaks only")
+        if peak and not named and sel and stype in ("atp", "marker"):
+            named_as = (f"like {MARKER_WORD!r} or {peak!r}" if stype == "marker"
+                        else repr(peak))
+            warnings.append(f"{where}: no peak named {named_as}; area from unnamed peaks only")
 
         out.append({
             "step": label,

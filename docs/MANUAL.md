@@ -270,19 +270,25 @@ Step W: WATER (in-system, flush)
   PASS    -               No rule applies.
 Step S1: WATER (in-system, inject)
   PASS    -               No rule applies.
+Step M1: CAFFEINE_STD (in-system, inject ×3)
+  ATTEST  PH-UNKNOWN      The pH of CAFFEINE_STD is not in the catalog. Measure it; it must be 2–12. ...
+Step M2: WATER (in-system, inject)
+  PASS    -               No rule applies.
 Step S2: ATP_STD (in-system, inject ×3)
   ATTEST  PH-UNKNOWN      The pH of ATP_STD is not in the catalog. Measure it; it must be 2–12. ...
 ...
 Confirm on the day:
   [ ] Pressure recorded at the start, watched throughout; stop if it climbs.
   [ ] Column removed and replaced with a union.
+  [ ] pH of CAFFEINE_STD measured with a meter and is 2–12.
   [ ] pH of ATP_STD measured with a meter and is 2–12.
 
 OVERALL: PASS (exit 0)
 ```
 
 How to read it: Run 01 can go ahead. On the day, record the pressure, check that the column is out, and
-measure the pH of the ATP standard. If the ATP standard is outside pH 2–12, don't inject it; tell Claude.
+measure the pH of the caffeine solution and of the ATP standard. If either is outside pH 2–12, don't
+inject it; tell Claude.
 
 **Protocol 03** (`python -m analysis.precheck experiments/plans/protocol-03.csv`):
 
@@ -423,9 +429,8 @@ The steps depend on your Empower setup, so they are general:
    peaks, if your setup offers it). A blank with no peak may show an empty area; the tools read that as 0.
    A blank that isn't in the export can't be checked.
 5. **Name the samples so the tools can tell blanks from ATP injections.** They go by the sample name:
-   - ATP sample names must not contain "water", "blank" or "blk" (for example "ATP std").
+   - ATP sample names must not contain "water", "blank", "blk" or "caffeine" (for example "ATP std").
    - Blank names should contain "Blank" and not "ATP" (for example "Blank 1", "Blank 2").
-
    - Caffeine (the neutral marker of Run 01, decision D3): the name contains "Caffeine", and not "ATP",
      "water", "blank" or "blk" (for example "Caffeine 25"). The tools call it the marker.
 
@@ -466,7 +471,8 @@ export (attach it, or commit it on your branch).
 - **Delete the rows you didn't inject**, for example the optional repeats.
 - Split peak: enter the **sum of both areas**, and **2** in `peaks_in_window`. For a single peak, 1.
   Without `peaks_in_window`, a split peak can be missed.
-- Fill `tailing` for every ATP row. Without it, tailing is "not checked".
+- Fill `tailing` for every ATP row. Without it, tailing is "not checked". Fill `tailing` and `width_50`
+  on the caffeine rows too: they show the shape of the flow path.
 - Fill `pressure_psi` on the `run01` rows with the log's "Pressure at start". Leave it empty on the
   `reference` rows unless the reference recorded one.
 - Fill the `reference` rows. Without reference numbers there is no verdict. The reference blank row
@@ -479,7 +485,8 @@ export (attach it, or commit it on your branch).
 Claude saves your sheet as a dated copy in `data/raw/` (for example
 `data/raw/2026-12-15_04_run01_hand-entry.csv`) and ingests it **without** `--step`: the sheet carries its
 own step labels and sample types. If you send the sheet before any area is filled in, ingest counts every
-row "with no area" (for example "run01: 8 ATP (8 with no area), 3 blank (3 with no area)"), and the
+row "with no area" (for example "run01: 8 ATP (8 with no area), 4 blank (4 with no area), 3 caffeine
+(marker) (3 with no area)"), and the
 comparison stops with "no numbers yet".
 
 ### 6.4 Screenshots are pictures, not data
@@ -524,7 +531,8 @@ Screenshots are welcome: they show peak shape at a glance. But:
      export format, Claude shows you these counts (and the parsed table) to check.
    - `--peak ATP` is added only when the export names the ATP peak and also integrates a separately named
      system or solvent peak. Otherwise every integrated peak counts; a split ATP peak counts in full and is
-     judged by the split-peak check.
+     judged by the split-peak check. With `--peak ATP`, a caffeine row counts its peak whether Empower
+     named it "Caffeine" or "ATP", and a blank counts both.
    - Your hand-entry sheet is ingested with no `--step`, `--pressure` or `--type` (it has its own `step`,
      `sample_type` and `pressure_psi` columns):
      `python -m analysis.ingest data/raw/2026-12-15_04_run01_hand-entry.csv --run-log experiments/next-run/log.md`.
@@ -552,7 +560,8 @@ The message starts quiet. It has:
 - Then: the criteria not checked and why; the one next step from the protocols; "Decision needed: D# ..."
   if any.
 - One extra line, if the run's README lists questions. For Run 01: ATP in the blank after ATP, whether
-  condition C repeats, the tail over the repeats, and the pH of the ATP standard.
+  condition C repeats, the tail over the repeats, the pH of the ATP standard, and what the caffeine shows
+  (its peak shape next to ATP's, and the blank after it).
 - Nothing else unless you ask. It doesn't repeat what `STATUS.md` already says.
 
 The tool's outcome line looks like this. **The numbers are made up**; only the shape is real:
@@ -776,6 +785,7 @@ Files/log on branch: <name or none>.
 Reference (D3) = Empower project <name>, sample set <name>; ATP <salt form>, <conc> in <volume> µL; <nm> nm;
 <flow> mL/min; run time <min>; processing method <name>; <n> injections; pressure <psi, or not recorded>.
 12-12 conditions: A = <sample name / sample set / Injection Id>, B = <...>, C = <...> (or: not exported).
+Caffeine (D3): <supplier, lot>, <conc> µg/mL, pH <x>; cuvette A259: ATP <x>, caffeine <x> (or: not done).
 Names that break the naming rule (6.1, step 5): <e.g. "Cond C ATP after overnight water" is ATP / none>.
 Log: <attached / on the branch above / values below: TUV on 09:10, flat 09:55, pressure 2100 -> 2110 psi, ATP pH 3.6 ...>.
 Please ingest, compare with the reference, fill the log and STATUS.md, commit, and send me the outcome message.

@@ -99,7 +99,9 @@ def test_sample_type_inference(name, expected):
 @pytest.mark.parametrize("name, expected", [
     # the caffeine neutral marker of Run 01 (decision D3)
     ("Caffeine 25", "marker"), ("caffeine std", "marker"), ("CAF 1", "marker"), ("caf", "marker"),
-    ("Cafeteria", "atp"),
+    # review F4/F3: abbreviations, underscores, digits and misspellings are still the marker
+    ("Caff 25", "marker"), ("Caf_1", "marker"), ("CAF25", "marker"), ("M1_caf", "marker"),
+    ("Caffiene 25", "marker"), ("Caffein", "marker"), ("ATP std", "atp"), ("decaf", "atp"),
     # blank|water|blk still wins: the blank after the marker must stay a blank
     ("Blank after caffeine", "blank"), ("Caffeine in water", "blank"),
     ("ATP caffeine mix", "marker"),
@@ -151,14 +153,38 @@ def test_peak_option_takes_the_caffeine_peak_in_marker_rows(tmp_path):
     text = ("Sample Name,Inj,Area,Peak Name\n"
             "Caffeine 25,1,150000,Caffeine\nCaffeine 25,1,900,System\n"
             "ATP std,2,160000,ATP\nATP std,2,800,System\n"
-            "Caffeine 25,3,10,ATP\n")
+            # processed with the ATP method, the caffeine peak is named ATP (review F1)
+            "Caffeine 25,3,9550,ATP\nCaffeine 25,3,300,System\nCaffeine 25,3,40,\n"
+            # only a System peak and an unnamed bump: warned, not silent
+            "Caffeine 25,4,300,System\nCaffeine 25,4,40,\n"
+            "Caffeine 25,5,300,System\n")
     t, w = _tidy_text(tmp_path, text, step="s", peak="ATP")
     rows = t.set_index("injection")
     assert rows.loc[1, "area"] == 150000 and rows.loc[1, "sample_type"] == "marker"
     assert rows.loc[2, "area"] == 160000
-    # a marker injection with only an ATP-named peak: no caffeine peak, area left empty
-    assert math.isnan(rows.loc[3, "area"])
-    assert any("no peak named like 'caffeine'" in x for x in w)
+    assert rows.loc[3, "area"] == 9590  # the ATP-named caffeine peak plus the unnamed one
+    assert rows.loc[4, "area"] == 40
+    assert any("Caffeine 25 (data row 8): no peak named like 'caffeine' or 'ATP'; area from "
+               "unnamed peaks only" in x for x in w)
+    assert math.isnan(rows.loc[5, "area"])
+    assert any("no peak named like 'caffeine' or 'ATP'; area left empty" in x for x in w)
+
+
+def test_peak_option_keeps_caffeine_carryover_in_blanks(tmp_path):
+    # review F2: the blank after the caffeine must keep a caffeine peak with --peak ATP
+    text = ("Sample Name,Inj,Area,Peak Name\n"
+            "Caffeine 25,1,9550,Caffeine\nBlank 2,2,300,System\nBlank 2,2,150,Caffeine\n"
+            "Blank 3,3,300,System\n")
+    t, _ = _tidy_text(tmp_path, text, step="s", peak="ATP")
+    rows = t.set_index("injection")
+    assert rows.loc[2, "area"] == 150 and rows.loc[2, "peaks_in_window"] == 1
+    assert rows.loc[3, "area"] == 0
+
+
+@pytest.mark.parametrize("cell", ["caffeine", "Marker", "Caffeine std"])
+def test_sample_type_cell_naming_the_marker(tmp_path, cell):
+    t, _ = _tidy_text(tmp_path, f"Sample Name,Sample Type,Inj,Area\nM1,{cell},1,90\n", step="s")
+    assert t["sample_type"].tolist() == ["marker"]
 
 
 # --- the fixture end to end ----------------------------------------------------------------

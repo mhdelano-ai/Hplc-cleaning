@@ -12,9 +12,11 @@ Checks per step (protocol 04 pass criteria; thresholds are the proposed values, 
     recovery    mean ATP area >= recovery_min % of the reference mean
     tailing     mean tailing within +-tailing_tol % of the reference mean
     replicates  at least min_replicates ATP injections (fewer: not checked, so INCOMPLETE)
-    blank       blanks injected after an ATP injection show no ATP peak above the LOQ.
-                Clean = area 0, or at most --loq. An empty blank area is "not checked:
-                blank (no value entered)": in the hand-entry sheet, type 0 for no peak.
+    blank       blanks injected right after an ATP injection (the last non-blank injection
+                before them, in the same file and sample set, is ATP) show no peak above the
+                LOQ. Without injection numbers every blank of the step counts. Clean = area 0,
+                or at most --loq. An empty blank area is "not checked: blank (no value
+                entered)": in the hand-entry sheet, type 0 for no peak.
     pressure    mean pressure within +-pressure_tol % of the reference pressure
     split_peak  no ATP injection with more than one peak in the window
 Area RSD (step and reference) is reported, not judged (D5: how to read "within reference RSD").
@@ -155,17 +157,40 @@ def _col(frame: pd.DataFrame, name: str) -> pd.Series | None:
     return frame[name] if name in frame.columns else None
 
 
+def _blank_owners(step_rows: pd.DataFrame) -> pd.Series | None:
+    """For each row: the sample type of the last non-blank injection before it, within the same
+    source file and sample set, in injection order (None before any). None if any row has no
+    injection number, so the order is unknown."""
+    inj = _col(step_rows, "injection")
+    if inj is None or inj.isna().any():
+        return None
+    keys = [c for c in ("_file", "sample_set") if c in step_rows.columns]
+    owners = pd.Series(None, index=step_rows.index, dtype=object)
+    groups = (step_rows.groupby(keys, sort=False, dropna=False) if keys
+              else [(None, step_rows)])
+    for _, part in groups:
+        last = None
+        for idx, row in part.sort_values("injection", kind="stable").iterrows():
+            if row["sample_type"] == "blank":
+                owners[idx] = last
+            else:
+                last = row["sample_type"]
+    return owners
+
+
 def _blank_check(step_rows: pd.DataFrame, loq: float | None) -> tuple[bool | None, str]:
     """(blank_ok, reason it was not checked). Clean = area 0, or area <= loq.
 
-    An empty (NaN) area is "no value entered", never clean: in the hand-entry sheet an empty
-    cell means nobody typed a number. (ingest writes 0 for an exported blank with no peak.)
+    The blanks judged are those right after an ATP injection (_blank_owners); a blank right
+    after a marker injection is the marker's (marker_summary). Without injection numbers every
+    blank counts. An empty (NaN) area is "no value entered", never clean: in the hand-entry
+    sheet an empty cell means nobody typed a number. (ingest writes 0 for an exported blank
+    with no peak.)
     """
     blanks = step_rows[step_rows["sample_type"] == "blank"]
-    atp = step_rows[(step_rows["sample_type"] == "atp") & step_rows["area"].notna()]
-    inj = _col(step_rows, "injection")
-    if inj is not None and inj.notna().all() and len(atp):
-        blanks = blanks[blanks["injection"] > atp["injection"].min()]
+    owners = _blank_owners(step_rows)
+    if owners is not None:
+        blanks = blanks[owners[blanks.index] == "atp"]
     return _judge_blanks(blanks, loq)
 
 
@@ -343,7 +368,7 @@ MARKER_COLUMNS = [
 ]
 MARKER_NOTE = (f"Marker ({MARKER_WORD}): reported, not judged. ATP-to-marker ratios are a same-day "
                "comparison (D3); ATP may tail a little more than caffeine with no binding at all "
-               "(it diffuses more slowly), and the area ratio is about 1 only if the two "
+               "(it diffuses more slowly; size UNVERIFIED), and the area ratio is about 1 only if the two "
                "solutions absorb the same at the detector wavelength (cuvette check).")
 
 
@@ -355,8 +380,8 @@ def marker_summary(df: pd.DataFrame, blank_loq: float | None = None) -> pd.DataF
     """One row per step that has marker rows (file order); empty if there are none.
 
     marker_split: True if any marker injection has more than one peak in the window (None if
-    peaks_in_window is empty). marker_blank_ok: blanks after the first marker injection and
-    before the first ATP injection (all blanks after the marker if the step has no ATP), judged
+    peaks_in_window is empty). marker_blank_ok: the blanks right after a marker injection (the
+    last non-blank injection before them, in the same file and sample set, is a marker), judged
     like the ATP blank (0 or <= loq); None if there are none, or injection numbers are missing.
     """
     df = _prepare(df)
@@ -370,15 +395,12 @@ def marker_summary(df: pd.DataFrame, blank_loq: float | None = None) -> pd.DataF
         split = (None if peaks is None or peaks.dropna().empty
                  else bool((peaks.dropna() > 1).any()))
         blank_ok, blank_why = None, ""
-        inj = _col(rows_step, "injection")
-        if inj is not None and inj.notna().all() and len(marker):
-            blanks = rows_step[(rows_step["sample_type"] == "blank")
-                               & (rows_step["injection"] > marker["injection"].min())]
-            if len(atp):
-                blanks = blanks[blanks["injection"] < atp["injection"].min()]
+        owners = _blank_owners(rows_step)
+        if owners is not None and len(marker):
+            blanks = rows_step[(rows_step["sample_type"] == "blank") & (owners == "marker")]
             blank_ok, blank_why = _judge_blanks(blanks, blank_loq)
             if blank_ok is None and not blank_why and (blanks["area"] > 0).any():
-                blank_why = "a peak, and no LOQ yet (D5)"
+                blank_why = "a peak, and no LOQ yet, decision D5"
         elif len(marker):
             blank_why = "no injection numbers"
         m_area, m_tail = _mean(marker["area"]), _mean(_col(marker, "tailing"))
@@ -419,7 +441,7 @@ def marker_lines(msum: pd.DataFrame) -> list[str]:
             blank = "a peak above the LOQ"
         else:
             blank = "not checked" + (f" ({r['marker_blank_why']})" if r["marker_blank_why"]
-                                     else " (no blank between the marker and ATP)")
+                                     else " (no blank right after the marker)")
         lines.append(
             f"{r['step']}: {MARKER_WORD} (marker) {r['n_marker']} injections, area "
             f"{_fmt(r['marker_area_mean'], '.4g')} (RSD {_fmt(r['marker_area_rsd_pct'], '.1f')} %), "
@@ -477,6 +499,7 @@ def read_tidy(paths: list[Path]) -> pd.DataFrame:
             raise ValueError(f"{p.name}: missing columns: {sorted(missing)}")
         if "sample_type" not in frame.columns:
             frame["sample_type"] = "atp"  # old format: ATP rows only
+        frame["_file"] = p.name  # injection numbers restart in each file (blank attribution)
         frames.append(frame)
     return pd.concat(frames, ignore_index=True).fillna("")
 
@@ -530,16 +553,22 @@ def main(argv: list[str] | None = None) -> int:
             if not p.exists():
                 raise ValueError(f"file not found: {p}")
         data = read_tidy(paths)
-        summary = compare(
-            data,
-            recovery_min=args.recovery_min,
-            tailing_tol=args.tailing_tol,
-            blank_loq=args.loq,
-            ref_pressure=args.ref_pressure,
-            pressure_tol=args.pressure_tol,
-            min_replicates=args.min_replicates,
-        )
         mlines = marker_lines(marker_summary(data, blank_loq=args.loq))
+        try:
+            summary = compare(
+                data,
+                recovery_min=args.recovery_min,
+                tailing_tol=args.tailing_tol,
+                blank_loq=args.loq,
+                ref_pressure=args.ref_pressure,
+                pressure_tol=args.pressure_tol,
+                min_replicates=args.min_replicates,
+            )
+        except ValueError:
+            # the caffeine marker doesn't need the reference (D3): report it anyway
+            for line in mlines:
+                print(line)
+            raise
         out_path = None
         if args.output:
             out_path = _resolve(args.output, root).resolve()

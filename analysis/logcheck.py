@@ -3,8 +3,10 @@
 In the template a field is a line `- <Label>: <placeholder>`. Required fields have a placeholder
 that starts with `<required`; fields Claude fills after the analysis start with `<filled by Claude`.
 In the log a field is missing if its `- <Label>:` line is absent, or its value is empty, starts
-with `<`, or is `(fill in)`, `TBD`, `?`, a dash (`-`, `--`, `–`, `—`) or a bare `n/a` with no
-reason (`n/a, run aborted` counts as filled). If the label line has no value, the value may be on
+with `<`, still contains a `<required` placeholder (e.g. after pre-filled text), or is
+`(fill in)`, `TBD`, `?`, a dash (`-`, `--`, `–`, `—`) or a bare `n/a` with no reason
+(`n/a, run aborted` counts as filled). A field that only this log has (not in the template) is
+checked too when its value is still a `<required ...>` placeholder. If the label line has no value, the value may be on
 the indented lines below it, or on the one plain line right below it (not a bullet, heading or
 table row).
 
@@ -102,7 +104,24 @@ def is_missing(value: str | None) -> bool:
     if value is None:
         return True
     v = value.strip()
-    return v.casefold() in EMPTY_VALUES or v.startswith("<")
+    return v.casefold() in EMPTY_VALUES or v.startswith("<") or "<required" in v.casefold()
+
+
+def log_only_required(text: str, template_labels: set[str]) -> list[str]:
+    """Labels of fields that are not in the template and still hold a <required ...> value."""
+    values = log_values(text)
+    out, seen = [], set()
+    for line in text.splitlines():
+        m = _LOG_FIELD.match(line)
+        if not m:
+            continue
+        key = _norm_label(m.group("label"))
+        if key in template_labels or key in seen:
+            continue
+        seen.add(key)
+        if "<required" in values.get(key, "").casefold():
+            out.append(m.group("label").strip())
+    return out
 
 
 def missing_fields(
@@ -111,12 +130,13 @@ def missing_fields(
     final: bool = False,
 ) -> list[str]:
     """Labels of the required (and with final=True, Claude-filled) fields that are missing."""
-    values = log_values(Path(log_path).read_text(encoding="utf-8"))
+    text = Path(log_path).read_text(encoding="utf-8")
+    values = log_values(text)
     kinds = {"required", "claude"} if final else {"required"}
-    return [
-        f.label for f in template_fields(template_path)
-        if f.kind in kinds and is_missing(values.get(_norm_label(f.label)))
-    ]
+    fields = template_fields(template_path)
+    missing = [f.label for f in fields
+               if f.kind in kinds and is_missing(values.get(_norm_label(f.label)))]
+    return missing + log_only_required(text, {_norm_label(f.label) for f in fields})
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -144,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     kinds = {"required", "claude"} if args.final else {"required"}
     n_checked = sum(1 for f in fields if f.kind in kinds)
+    template_labels = {f.label for f in fields}
+    n_checked += sum(1 for label in missing if label not in template_labels)
     what = "required and Claude-filled" if args.final else "required"
     if not missing:
         print(f"{args.log}: OK, all {n_checked} {what} fields are filled.")

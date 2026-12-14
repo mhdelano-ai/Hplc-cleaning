@@ -283,7 +283,7 @@ def test_marker_summary_values():
     (0.0, None, True, "blank after the marker: clean"),
     (40.0, 50.0, True, "blank after the marker: clean"),
     (40.0, 5.0, False, "blank after the marker: a peak above the LOQ"),
-    (40.0, None, None, "blank after the marker: not checked (a peak, and no LOQ yet (D5))"),
+    (40.0, None, None, "blank after the marker: not checked (a peak, and no LOQ yet, decision D5)"),
     (math.nan, None, None, "blank after the marker: not checked (no value entered)"),
 ])
 def test_marker_blank(blank_area, loq, ok, phrase):
@@ -317,6 +317,66 @@ def test_marker_only_step_is_skipped_with_its_own_line():
     m = marker_summary(_marker_cols(rows)).set_index("step")
     assert m.loc["caf-only", "marker_blank_ok"] is True  # no ATP: every blank after the marker
     assert math.isnan(m.loc["caf-only", "atp_to_marker_area"])
+
+
+def test_blank_after_caffeine_injected_after_atp_is_the_markers():
+    # review F3: blank, ATP x3, blank, caffeine x3, blank (caffeine carryover 400)
+    rows = MREF + [
+        ("r", "blank", 1, 0.0, None, None, None, 2050.0),
+        ("r", "atp", 2, 98.0, 1.2, 0.05, 1, 2050.0),
+        ("r", "atp", 3, 97.0, 1.2, 0.05, 1, 2050.0),
+        ("r", "atp", 4, 99.0, 1.2, 0.05, 1, 2050.0),
+        ("r", "blank", 5, 0.0, None, None, None, 2050.0),
+        ("r", "marker", 6, 90.0, 1.0, 0.04, 1, 2050.0),
+        ("r", "marker", 7, 91.0, 1.0, 0.04, 1, 2050.0),
+        ("r", "marker", 8, 89.0, 1.0, 0.04, 1, 2050.0),
+        ("r", "blank", 9, 400.0, None, None, None, 2050.0),
+    ]
+    row = compare(_marker_cols(rows), blank_loq=50.0).iloc[0]
+    assert row["blank_ok"] is True and row["verdict"] == "PASS"
+    m = marker_summary(_marker_cols(rows), blank_loq=50.0).iloc[0]
+    assert m["marker_blank_ok"] is False
+    assert "blank after the marker: a peak above the LOQ" in marker_lines(
+        marker_summary(_marker_cols(rows), blank_loq=50.0))[0]
+
+
+def test_two_files_with_restarting_injection_numbers(tmp_path, capsys):
+    # review packet F4: sample sets 1 and 2 ingested as two files, both --step run01
+    set1 = _marker_step(blank_after_marker=3000.0)
+    set2 = [("run01", "atp", i, 98.0, 1.2, 0.05, 1, 2050.0) for i in range(1, 6)] + [
+        ("run01", "blank", 6, 0.0, None, None, None, 2050.0)]
+    paths = []
+    for name, rows in (("SYNTHETIC_ref.csv", MREF), ("SYNTHETIC_s1.csv", set1),
+                       ("SYNTHETIC_s2.csv", set2)):
+        _marker_cols(rows).to_csv(tmp_path / name, index=False)
+        paths.append(str(tmp_path / name))
+    assert main([*paths, "--loq", "1000", "--root", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "run01: PASS" in out
+    assert "blank after the marker: a peak above the LOQ" in out
+
+
+def test_marker_blank_without_injection_numbers_is_not_checked():
+    df = _marker_cols(MREF + _marker_step()).drop(columns=["injection"])
+    assert "blank after the marker: not checked (no injection numbers)" in marker_lines(
+        marker_summary(df))[0]
+
+
+def test_empty_sample_set_cells_are_not_dropped():
+    df = _marker_cols(MREF + _marker_step(blank_after_marker=40.0))
+    df["sample_set"] = math.nan
+    assert compare(df, blank_loq=5.0).iloc[0]["blank_ok"] is True  # S3 judged, M2 not
+    assert marker_summary(df, blank_loq=5.0).iloc[0]["marker_blank_ok"] is False
+
+
+def test_cli_prints_the_marker_lines_without_a_reference(tmp_path, capsys):
+    # review docs F2: the marker doesn't need the pre-coating reference (D3)
+    path = tmp_path / "SYNTHETIC_noref.csv"
+    _marker_cols(_marker_step()).to_csv(path, index=False)
+    assert main([str(path), "--root", str(tmp_path)]) == 2
+    cap = capsys.readouterr()
+    assert cap.out.startswith("run01: caffeine (marker) 3 injections")
+    assert "no ATP rows with step == 'reference'" in cap.err
 
 
 def test_cli_prints_the_marker_block_after_the_outcome_lines(tmp_path, capsys):

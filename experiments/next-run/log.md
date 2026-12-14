@@ -28,24 +28,25 @@ new path and checks it again with `--final`.
 - Pressure at end, at method flow (psi): <required>
 
 ## ATP standard
-- ATP salt form, supplier and lot: disodium salt, anhydrous (you, 2026-12-13); supplier and lot: <required>
-- Concentration and injection volume: 28 µg/mL (you, 2026-12-13); injection volume: <required: and whether both match the pre-coating reference>
+- ATP salt form, supplier and lot: <required: supplier and lot; salt form per you (2026-12-13): disodium salt, anhydrous>
+- Concentration and injection volume: <required: injection volume (µL), and whether it and 28 µg/mL (you, 2026-12-13) match the pre-coating reference>
 - Made up at (date, time): <required>
 - pH of the standard (meter): <required: must be 2–12; if not, don't inject it and tell Claude>
 
-## Caffeine marker (decision D3; not a template field, so logcheck doesn't check it: fill it anyway)
-- Caffeine supplier and lot: <fill in>
-- Made up at (date, time): <fill in: stock 25.0 mg in 25.00 mL water = 1 mg/mL; 625 µL to 25.00 mL = 25 µg/mL>
-- pH of the caffeine solution (meter): <fill in: must be 2–12; if not, don't inject it and tell Claude>
-- Cuvette check, A259 (1 cm) of the ATP standard and of the caffeine: <fill in: e.g. 0.77 / 0.76 on <instrument>, or "not done">
-- Sample names used: <fill in: e.g. "Caffeine 25" for M1, "Blank 2" for M2>
+## Caffeine marker (decision D3)
+- Caffeine supplier and lot: <required>
+- Caffeine made up at (date, time): <required: stock 25.0 mg in 25.00 mL water = 1 mg/mL; 625 µL to 25.00 mL = 25 µg/mL>
+- Caffeine concentration injected (µg/mL): <required: 25, or the remade value after the cuvette check>
+- pH of the caffeine solution (meter): <required: must be 2–12; if not, don't inject it and tell Claude>
+- Cuvette check, A259 (1 cm) of the ATP standard and of the caffeine: <required: e.g. 0.77 / 0.76 on <instrument>, or "not done">
+- Caffeine and blank sample names: <required: e.g. "Caffeine 25" for M1, "Blank 2" for M2>
 
 ## Solutions (one row per solution; measure pH with a meter)
 
 | Code (experiments/solutions.csv) | Lot | Made up (date, time) | pH measured | Used until (time) | Notes |
 |---|---|---|---|---|---|
 | WATER | | | | | |
-| CAFFEINE_STD | | | | | 25 µg/mL |
+| CAFFEINE_STD | | | | | 25 µg/mL, or as remade |
 | ATP_STD | | | | | 28 µg/mL |
 
 ## Steps (one row per step, as run)

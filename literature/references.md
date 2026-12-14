@@ -195,7 +195,7 @@ Catalog rows `ADENOSINE_STD` and `CAFFEINE_STD` in `experiments/solutions.csv`. 
   WKB1679: dual-wavelength mode allows only 1 or 2 Hz. (A third-party copy; the current TUV guide
   715004733 was not read.) https://condor.depaul.edu/jmaresh/instruments/Instruments/HPLC/UPLC%20manual.pdf
 
-Caffeine to match 28 µg/mL ATP at 259 nm (computed 2026-12-13; ATP salt form unknown):
+Caffeine to match 28 µg/mL ATP at 259 nm (computed 2026-12-13; your salt form, stated 2026-12-13: disodium, anhydrous, in bold):
 
 | ATP basis | ATP µM | A259, 1 cm | Caffeine at 259 nm | Caffeine at 273 nm |
 |---|---|---|---|---|

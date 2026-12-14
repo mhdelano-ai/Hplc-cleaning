@@ -63,7 +63,8 @@ Background: `README.md`, `docs/background.md` (hypotheses, literature), `docs/co
      D3). If an ATP sample was taken as a blank (ingest warns), or the user names a misnamed sample, add
      `--type TEXT=atp` (or `TEXT=blank`, `TEXT=marker`; sample name only).
    - `--peak ATP` only when the export names the ATP peak and also integrates a separately named
-     system/solvent peak. Otherwise leave it off: every integrated peak counts.
+     system/solvent peak. Otherwise leave it off: every integrated peak counts. With `--peak`, a caffeine
+     row counts a peak named caffeine or ATP, and a blank counts both.
    - Hand-entry sheet: save the user's filled `atp_results.csv` as
      `data/raw/YYYY-MM-DD_04_<desc>_hand-entry.csv` and ingest it **without** `--step`, `--pressure` or
      `--type` (it carries its own step, sample_type and pressure_psi columns).
@@ -83,7 +84,7 @@ Background: `README.md`, `docs/background.md` (hypotheses, literature), `docs/co
 - First line: the verdict for each step (PASS / FAIL / INCOMPLETE), with recovery % and tailing change.
 - Then: criteria not checked and why; the one next step from the protocols; "Decision needed: D# — ..." if
   any. One extra line may answer the questions the run's README lists (Run 01: blank after ATP, condition C
-  repeat, tail over repeats, ATP pH).
+  repeat, tail over repeats, ATP pH, what the caffeine marker shows).
 - Nothing else unless asked. Don't repeat what `STATUS.md` already says.
 - An ATP PASS is an ATP-test pass, never "polymer removed". Protocol 06 is the chemical evidence.
 
